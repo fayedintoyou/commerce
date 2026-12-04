@@ -125,6 +125,47 @@ function MarketService:competition(now, seconds)
   return counts
 end
 
+--- Everything the Market window shows for a period.
+--- @param known set of recipe ids the character knows; @param index a RecipeIndex
+--- @return { rows = { {recipeId, asked, perHour, sellers, known} sorted by asked, then sellers },
+---   hours, customers, unresolved, adverts, askedKnown, askedUnknown }
+function MarketService:report(now, seconds, known, index)
+  local demand, hours = self:demand(now, seconds)
+  local competition = self:competition(now, seconds)
+  local from = math.floor((now - seconds) / HOUR)
+  local customers, unresolved, adverts = {}, 0, 0
+  for key, b in pairs(self.market.hourly) do
+    if key >= from then
+      unresolved, adverts = unresolved + b.unresolved, adverts + b.adverts
+      for name in pairs(b.customers) do customers[name] = true end
+    end
+  end
+  local rows, seen = {}, {}
+  local askedKnown, askedUnknown = 0, 0
+  for _, d in ipairs(demand) do
+    seen[d.recipeId] = true
+    local isKnown = known[d.recipeId] == true
+    if isKnown then askedKnown = askedKnown + d.episodes else askedUnknown = askedUnknown + d.episodes end
+    table.insert(rows, { recipeId = d.recipeId, asked = d.episodes, perHour = d.perHour,
+      sellers = competition[d.recipeId] or 0, known = isKnown })
+  end
+  -- Enchants others advertise that nobody asked for yet still show, at the bottom.
+  for id, n in pairs(competition) do
+    if not seen[id] and index:get(id) then
+      table.insert(rows, { recipeId = id, asked = 0, sellers = n, known = known[id] == true })
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.asked ~= b.asked then return a.asked > b.asked end
+    if a.sellers ~= b.sellers then return a.sellers < b.sellers end
+    return a.recipeId < b.recipeId
+  end)
+  local nCustomers = 0
+  for _ in pairs(customers) do nCustomers = nCustomers + 1 end
+  return { rows = rows, hours = hours, customers = nCustomers, unresolved = unresolved, adverts = adverts,
+    askedKnown = askedKnown, askedUnknown = askedUnknown }
+end
+
 --- Drops what is older than the retention settings, and caps the raw observation list.
 function MarketService:prune(now)
   local m, s = self.market, self.settings

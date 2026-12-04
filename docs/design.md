@@ -67,7 +67,7 @@ becomes a line in `tests/fixtures/chat.lua`.
 
 Demand, seller activity and confirmed sales are counted separately. Demand is per episode, and is divided by
 hours watched, so a day spent raiding doesn't look like a quiet market. Hourly buckets keep 30 days, daily
-buckets 180. `/cm market` reports it now; the Market window comes in 0.4.
+buckets 180. The Market window reads them (`MarketService:report`); `/cm market <days>` prints a summary.
 
 ## Adverts
 
@@ -105,7 +105,7 @@ runs the whole addon against a fake client.
 | **0.1 Foundation** *(built)* | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
 | **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.5). |
 | **0.3 Adverts and links** *(built)* | Link an enchant (`/cm link`) or the whole book (`/cm book`). An advert builder that fills one 255-character message, with profiles: demand (asked for most in 7 days), rare (fewest other enchanters advertising it), best (highest level), pinned (`/cm pin`). Pinned enchants always go first. The Advert tab shows it and posts it on a click. High margin waits for prices (0.5). |
-| **0.4 Market window** | Demand by enchant, unknown-recipe demand, seller activity, coverage. |
+| **0.4 Market window** *(built)* | `/cm market` or the Market button: a day, week or month of asks per enchant, per watched hour, how many enchanters advertise it, known or where it's learned; filters for what you know and what to learn; customers, unnamed asks and adverts seen. |
 | **0.5 Business** | Prices (Auctionator's public API, manual overrides), quotes, ledger, profit, customer history. |
 | **0.6 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages. |
 | **1.0** | Polished UI, settings panel, docs, performance, stable data. |

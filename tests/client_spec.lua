@@ -365,4 +365,38 @@ describe("in a fake client", function()
     G.SlashCmdList.COMMERCE("pin stam bracer")
     truthy(a.app.db.settings.pinned[13945], "the known +7 is pinned, not the unknown +9")
   end)
+
+  it("shows the market by period and filter, and pages through it", function()
+    local G, a, _, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN") -- knows Crusader and +7 Stam bracer
+    local asks = { "LF ench crusader", "LF lotus claw", "LF 7 stam bracer", "LF fiery", "LF icy chill", "LF +4 stats chest",
+      "LF 15 agi 2h", "LF +7 agi gloves", "LF mp5 bracers", "LF healing weapon", "LF spell power weapon",
+      "LF 70 armor cloak", "LF +5 str neck", "LF boots speed", "LF 1% dodge cloak", "LF grand crusader" }
+    for i, text in ipairs(asks) do
+      fire("CHAT_MSG_CHANNEL", text, "Buyer" .. i, "", "", "", "", 0, 2, "Trade")
+    end
+    G.SlashCmdList.COMMERCE("market")
+    local m = a.Market
+    truthy(m.frame.shown, "window shown")
+    -- Fake widgets answer any missing field with a stub, so read row ids with rawget.
+    local id = function(row) return rawget(row, "recipeId") end
+    local shown = 0
+    for _, row in ipairs(m.rows) do if id(row) then shown = shown + 1 end end
+    eq(shown, 14, "a full first page")
+    m.nextButton.scripts.OnClick(m.nextButton)
+    eq(m.page, 2)
+    m.filterButtons.learn.scripts.OnClick(m.filterButtons.learn)
+    eq(m.page, 1, "back to the first page")
+    for _, row in ipairs(m.rows) do
+      truthy(not id(row) or not a.app:knows(id(row)), "to learn lists only unknown enchants")
+    end
+    m.filterButtons.known.scripts.OnClick(m.filterButtons.known)
+    local known = {}
+    for _, row in ipairs(m.rows) do if id(row) then table.insert(known, id(row)) end end
+    table.sort(known)
+    eq(known, { 13945, 20034 })
+    m.periodButtons.day.scripts.OnClick(m.periodButtons.day)
+    eq(m.period, "day")
+  end)
 end)

@@ -22,4 +22,5 @@ Services\AdvertService.lua
 Adapters\WoW.lua
 UI\Live.lua
 UI\TradeBar.lua
+UI\Market.lua
 Bootstrap.lua
