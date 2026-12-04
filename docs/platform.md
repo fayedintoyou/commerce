@@ -47,6 +47,29 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
 | `C_TradeSkillUI.GetTradeSkillListLink()` links the open profession | `/cm book`, Link book | unverified |
 | `ChatEdit_InsertLink` or `ChatFrameUtil.InsertLink` puts text in the chat box | links | unverified |
 
+## Craft prices (0.5)
+
+KorwinEconomy ran on Forever 1.60.1 and recorded a few of these in the game; those say so. The rest are
+unverified.
+
+| Assumption | Used by | Status |
+|---|---|---|
+| `Auctionator.API.v1.GetAuctionPriceByItemID`, `GetAuctionAgeByItemID`, `GetVendorPriceByItemID`, `RegisterForDBUpdate` take a caller name first | `WoW.auctionPrice` and friends | used by KorwinEconomy on Forever; each is checked before use and called in `pcall` |
+| `C_TradeSkillUI.GetAllRecipeIDs` lists the open profession (`GetFilteredRecipeIDs` is the fallback) | `WoW.readOpenProfession` | KorwinEconomy: works on 1.60.1.71139 though missing from the API dump; `GetProfessionSpells` answered nothing |
+| `C_TradeSkillUI.GetRecipeSchematic(id, false)` has `outputItemID`, `quantityMin`/`Max`, `reagentSlotSchematics` (`quantityRequired`, `reagentType`, `reagents[].itemID`) | recipe reading, the block | unverified; `Enum.CraftingReagentType.Basic` picks required slots when it exists |
+| `GetRecipeInfo(id)` has `name`, `learned`, `isDummyRecipe`, `isGatheringRecipe` | recipe reading | unverified |
+| `IsDataSourceChanging`, `IsTradeSkillLinked`, `IsTradeSkillGuild`, `IsNPCCrafting` | only reading our own, settled list | unverified; a secret or erroring answer counts as "not ours" |
+| `C_TradeSkillUI.OpenTradeSkill(skillLine)` from a click opens that profession; from a timer it's refused | Read next profession | KorwinEconomy: refused from a timer (2026-11-28); from a click unverified here |
+| `C_TradeSkillUI.OpenRecipe(id)` opens a recipe | Recipes window click | unverified |
+| `GetProfessions()` and `GetProfessionInfo(i)` (7th value the skill line) | which professions are left to read | KorwinEconomy: works, with gaps for missing professions |
+| `ProfessionsFrame.CraftingPage.SchematicForm` with `GetRecipeInfo`, `recipeSchematic`, `Init`, `UpdateOutputItem`, `Reagents` | the block | unverified; Blizzard_Professions is load-on-demand, so it's hooked on its `ADDON_LOADED` |
+| Auctionator's To Craft / Profit lines are the frame `AuctionatorCraftingInfoProfessionsFrame` | placing the block below them | KorwinEconomy's anchor; layout only, nothing read from it |
+| `GetMerchantNumItems`, `GetMerchantItemID`, `GetMerchantItemInfo` (price for the pack, then its size) or `C_MerchantFrame.GetItemInfo` | learned vendor prices | KorwinEconomy: works; what's charged includes the reputation discount |
+| `C_Item.GetItemInfo` (or `GetItemInfo`): 11th value the sell price, 12th the class | sale prices, disenchanting | unverified; nil until `GET_ITEM_INFO_RECEIVED` |
+| `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ...)`, else `OnTooltipSetItem` | disenchant tooltip | KorwinEconomy: the processor works |
+| The disenchant table matches Forever | `Services/Disenchant.lua` | Classic's published rates, plus green weapons 21-30 giving Greater Magic Essence as seen in game; the rest unverified |
+| `GetRealmName()` names the realm | `WoW.marketKey`, `WoW.characterKey` (since 0.1) | KorwinEconomy reports it answering "" since 1.60.1.71037; if so every realm shares one market. Check with `/dump GetRealmName()` |
+
 ## Test in the game
 
 1. `/cm test` adds a fake lead from "Testbuyer". Open the feed with `/cm`.
@@ -58,3 +81,17 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
 6. `/cm ad`, then **Post to Trade** in a city: the advert should appear in Trade. `/cm link crusader` and
    `/cm book` (with Enchanting open) should put links in the chat box.
 7. `/cm market`: the window opens, Escape closes it, rows page, hovering shows materials.
+8. Craft prices (0.5), with Auctionator installed and a scan done:
+   - At any merchant, a chat line says how many vendor prices were learned. `/cm price <vial link>` should
+     show a vial's price per vial, not per pack.
+   - Open Alchemy (or any crafting profession) and pick a recipe: lines under the reagents (or under
+     Auctionator's To Craft / Profit) show profit at a vendor and at auction and "buy below"; hover them for
+     the breakdown. Check one figure by hand. `/cm block` hides them.
+   - `/cm recipes` (or left-click the minimap button): your recipes ranked by profit. Click a row: it opens in
+     the profession window. **Read next profession** opens the next profession not read yet; do it until it
+     says every profession is read. Escape closes the window.
+   - Craft gear that can be disenchanted (a tailoring green): the block shows a disenchant line.
+   - `/cm detooltip`, then hover a green or blue weapon in your bags: a disenchant value and a "Best:" line.
+     `/cm de <item link>` prints the same.
+   - `/cm cut 15` at Blackwater: auction figures drop. `/cm minimap` hides the button; shift-drag moves it.
+   - `/dump GetRealmName()`: if it's empty, every realm shares one market (see the table above).

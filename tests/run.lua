@@ -11,12 +11,12 @@ local function loadAddonFile(path)
   chunk("Commerce", ns)
 end
 
--- Files that touch the game (Adapters/, UI/, Bootstrap.lua) are left out: tests give services fakes instead.
+-- Files that touch the game (Adapters/, UI/, App/, Bootstrap.lua) are left out: tests give services fakes instead.
 for line in io.lines("Commerce/Commerce.toc") do
   local path = line:match("^%s*([^#%s][^%s]*%.lua)%s*$")
   if path then
     path = path:gsub("\\", "/")
-    if not path:match("^Adapters/") and not path:match("^UI/") and path ~= "Bootstrap.lua" then
+    if not path:match("^Adapters/") and not path:match("^UI/") and not path:match("^App/") and path ~= "Bootstrap.lua" then
       loadAddonFile(path)
     end
   end

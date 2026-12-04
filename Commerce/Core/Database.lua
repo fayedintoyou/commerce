@@ -4,7 +4,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-Database.SCHEMA = 3
+Database.SCHEMA = 4
 
 Database.DEFAULTS = {
   dedupeWindow = 15 * 60,     -- a repeat within this many seconds refreshes a lead instead of adding one
@@ -22,6 +22,10 @@ Database.DEFAULTS = {
   orderFromTrade = true,      -- opening a trade with someone who asked starts their order
   thankOnPayment = false,     -- whisper a thank-you when a customer pays (automatic: off until checked in game)
   autoInvite = false,         -- invite someone with an open request who whispers "inv" (automatic: off until checked)
+  auctionCut = 0.05,          -- the auction house's cut of a sale (Blackwater's neutral house takes 0.15)
+  craftBlock = true,          -- profit lines under the selected recipe in the profession window
+  minimapButton = true,
+  disenchantTooltip = false,  -- disenchant value and verdict on item tooltips
 }
 
 local migrations = {
@@ -52,6 +56,14 @@ local migrations = {
       end
     end
   end,
+  -- 0.5: craft prices. Recipes read from profession windows and vendor prices learned at merchants are
+  -- account-wide; manual price overrides belong to a market (its auction house).
+  [4] = function(db)
+    db.recipes = db.recipes or {}
+    db.vendorPrices = db.vendorPrices or {}
+    for _, m in pairs(db.markets) do m.priceOverrides = m.priceOverrides or {} end
+    for _, c in pairs(db.characters) do c.professions = c.professions or {} end
+  end,
 }
 
 --- Brings a saved table (or nil, on first run) up to the current schema and fills missing settings.
@@ -74,7 +86,7 @@ function Database.market(db, key)
   if not m then
     m = {
       leads = {}, nextLead = 1, observations = {}, hourly = {}, daily = {}, coverage = {}, episodes = {},
-      orders = {}, nextOrder = 1, customers = {}, transactions = {},
+      orders = {}, nextOrder = 1, customers = {}, transactions = {}, priceOverrides = {},
     }
     db.markets[key] = m
   end

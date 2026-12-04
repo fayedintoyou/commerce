@@ -230,3 +230,214 @@ function WoW.insertIntoChat(text)
   end
   if C_Timer and C_Timer.After then C_Timer.After(0, insert) else insert() end
 end
+
+-- Craft prices (0.5) ---------------------------------------------------------------------------------
+
+local CALLER = "Commerce" -- how Commerce names itself to Auctionator's API
+
+local function auctionator()
+  return Auctionator and Auctionator.API and Auctionator.API.v1
+end
+
+local function ask(api, name, ...)
+  if not api or type(api[name]) ~= "function" then return nil end
+  local ok, value = pcall(api[name], ...)
+  if ok then return value end
+  return nil
+end
+
+function WoW.hasAuctionator()
+  return auctionator() ~= nil
+end
+
+--- Auctionator's last scanned price per unit, in copper; nil if it has none.
+function WoW.auctionPrice(itemId)
+  local price = ask(auctionator(), "GetAuctionPriceByItemID", CALLER, itemId)
+  return type(price) == "number" and price > 0 and price or nil
+end
+
+--- Days since Auctionator last saw the item, if it says.
+function WoW.auctionAge(itemId)
+  local age = ask(auctionator(), "GetAuctionAgeByItemID", CALLER, itemId)
+  return type(age) == "number" and age or nil
+end
+
+--- What Auctionator recorded a merchant charging, per unit; nil if nothing.
+function WoW.auctionatorVendorPrice(itemId)
+  local price = ask(auctionator(), "GetVendorPriceByItemID", CALLER, itemId)
+  return type(price) == "number" and price > 0 and price or nil
+end
+
+--- Calls `fn` whenever an Auctionator scan replaces its prices.
+function WoW.onAuctionatorUpdate(fn)
+  ask(auctionator(), "RegisterForDBUpdate", CALLER, fn)
+end
+
+--- Runs `fn` after `seconds` (at once if the client has no timer).
+function WoW.after(seconds, fn)
+  if C_Timer and C_Timer.After then C_Timer.After(seconds, fn) else fn() end
+end
+
+local itemCache = {}
+
+--- { name, link, quality, itemLevel, sellPrice, classId } for an item; nil until the client has its details
+--- (it fetches them, and GET_ITEM_INFO_RECEIVED says when they've come).
+function WoW.itemInfo(itemId)
+  if not itemId then return nil end
+  local cached = itemCache[itemId]
+  if cached then return cached end
+  local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not f then return nil end
+  local answers = { pcall(f, itemId) }
+  if not answers[1] or not answers[2] then return nil end
+  local info = {
+    name = answers[2], link = answers[3], quality = tonumber(answers[4]), itemLevel = tonumber(answers[5]),
+    sellPrice = tonumber(answers[12]), classId = tonumber(answers[13]),
+  }
+  itemCache[itemId] = info
+  return info
+end
+
+--- The item id in a link or a number.
+function WoW.itemId(linkOrId)
+  return tonumber(linkOrId) or (type(linkOrId) == "string" and tonumber(linkOrId:match("item:(%d+)"))) or nil
+end
+
+--- What the open merchant sells for plain money: { { itemId, price (for the pack), count } }.
+function WoW.merchantItems()
+  local slots = {}
+  if not GetMerchantNumItems or not GetMerchantItemID then return slots end
+  for index = 1, GetMerchantNumItems() or 0 do
+    local itemId = GetMerchantItemID(index)
+    local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and ask(C_MerchantFrame, "GetItemInfo", index)
+    if type(info) ~= "table" and GetMerchantItemInfo then
+      local _, _, price, count, _, purchasable, _, extendedCost = GetMerchantItemInfo(index)
+      info = { price = price, stackCount = count, isPurchasable = purchasable, hasExtendedCost = extendedCost }
+    end
+    if itemId and type(info) == "table" and info.isPurchasable ~= false and not info.hasExtendedCost
+      and not info.currencyID and (tonumber(info.price) or 0) > 0 then
+      table.insert(slots, { itemId = itemId, price = tonumber(info.price), count = tonumber(info.stackCount) or 1 })
+    end
+  end
+  return slots
+end
+
+-- Professions ---------------------------------------------------------------------------------------
+
+--- The client is rebuilding the open profession's list (it arrives in bursts).
+function WoW.professionChanging()
+  local api = C_TradeSkillUI
+  return api ~= nil and type(api.IsDataSourceChanging) == "function" and api.IsDataSourceChanging() == true
+end
+
+-- False for someone else's list: a linked profession, a guild's, an NPC's. A flag can come back secret,
+-- which can't be tested, so any error means "not ours".
+local function ownList(api)
+  for _, name in ipairs({ "IsNPCCrafting", "IsTradeSkillGuild", "IsTradeSkillLinked" }) do
+    if type(api[name]) == "function" then
+      local ok, flag = pcall(function() return api[name]() and true or false end)
+      if not ok or flag then return false end
+    end
+  end
+  return true
+end
+
+-- A schematic's reagents that a craft always uses (optional and finishing slots left out).
+local function reagentsOf(schematic)
+  local basic = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic
+  local slots = {}
+  for _, slot in ipairs(type(schematic.reagentSlotSchematics) == "table" and schematic.reagentSlotSchematics or {}) do
+    local qty = tonumber(slot.quantityRequired) or 0
+    if qty > 0 and type(slot.reagents) == "table" and (basic == nil or slot.reagentType == nil or slot.reagentType == basic) then
+      local ids = {}
+      for _, reagent in ipairs(slot.reagents) do
+        local id = reagent.itemID or (type(reagent.reagent) == "table" and reagent.reagent.itemID)
+        if id then table.insert(ids, id) end
+      end
+      if #ids > 0 then table.insert(slots, { ids = ids, qty = qty }) end
+    end
+  end
+  return slots
+end
+
+--- One recipe as RecipeBook keeps it, from the client's schematic; nil if it has none.
+function WoW.recipeData(recipeId, schematic)
+  local api = C_TradeSkillUI
+  if not api then return nil end
+  schematic = type(schematic) == "table" and schematic or ask(api, "GetRecipeSchematic", recipeId, false)
+  if type(schematic) ~= "table" then return nil end
+  local info = ask(api, "GetRecipeInfo", recipeId)
+  local output = schematic.outputItemID
+  if not output then
+    local data = ask(api, "GetRecipeOutputItemData", recipeId)
+    output = type(data) == "table" and data.itemID or nil
+  end
+  local fewest = tonumber(schematic.quantityMin) or 1
+  return {
+    name = (type(info) == "table" and info.name) or schematic.name or ("recipe " .. recipeId),
+    output = output, made = { fewest, tonumber(schematic.quantityMax) or fewest },
+    reagents = reagentsOf(schematic),
+  }
+end
+
+--- The open profession window, if it's this character's own and its list has settled:
+--- { id, name, learned = { recipe ids }, recipes = { [id] = RecipeBook recipe } }.
+function WoW.readOpenProfession()
+  local api = C_TradeSkillUI
+  if not api or type(api.GetRecipeInfo) ~= "function" or WoW.professionChanging() then return nil end
+  local list = api.GetAllRecipeIDs or api.GetFilteredRecipeIDs
+  local base = ask(api, "GetBaseProfessionInfo")
+  if not list or type(base) ~= "table" or not base.professionID or base.professionID == 0 or not ownList(api) then
+    return nil
+  end
+  local read = { id = base.professionID, name = base.professionName or tostring(base.professionID), learned = {}, recipes = {} }
+  local ok, ids = pcall(list)
+  local seen = {}
+  for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
+    if not seen[id] then
+      seen[id] = true
+      local info = ask(api, "GetRecipeInfo", id)
+      -- Gathering entries (Herbalism, Fishing) aren't crafts.
+      if type(info) == "table" and info.learned and not info.isDummyRecipe and not info.isGatheringRecipe then
+        table.insert(read.learned, id)
+        read.recipes[id] = WoW.recipeData(id)
+      end
+    end
+  end
+  return read
+end
+
+--- The character's professions from the spellbook: { { id = skill line, name } }.
+function WoW.characterProfessions()
+  local list, seen = {}, {}
+  if not GetProfessions or not GetProfessionInfo then return list end
+  local slots = { GetProfessions() }
+  for i = 1, 5 do
+    local index = slots[i]
+    if index then
+      local values = { pcall(GetProfessionInfo, index) }
+      local name, skillLine = values[2], values[8]
+      if values[1] and name and skillLine and skillLine ~= 0 and not seen[skillLine] then
+        seen[skillLine] = true
+        table.insert(list, { id = skillLine, name = name })
+      end
+    end
+  end
+  return list
+end
+
+--- Opens a profession's window. Only from a click: the client refuses it from a timer.
+function WoW.openProfession(skillLine)
+  if InCombatLockdown and InCombatLockdown() then return false end
+  local api = C_TradeSkillUI
+  if not api or type(api.OpenTradeSkill) ~= "function" then return false end
+  local ok, opened = pcall(api.OpenTradeSkill, skillLine)
+  return ok and opened ~= false
+end
+
+--- Opens a recipe in its profession's window. Only from a click.
+function WoW.openRecipe(recipeId)
+  local api = C_TradeSkillUI
+  if not api or type(api.OpenRecipe) ~= "function" then return false end
+  return (pcall(api.OpenRecipe, recipeId))
+end

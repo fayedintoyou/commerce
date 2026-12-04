@@ -132,7 +132,7 @@ describe("saved data", function()
   it("from 0.1 gains orders when it loads", function()
     local old = { schema = 1, markets = { ["X-Horde"] = { leads = {} } }, characters = {}, settings = {}, ignored = {} }
     local db = ns.Database.load(old)
-    eq(db.schema, 3)
+    eq(db.schema, ns.Database.SCHEMA)
     eq(db.markets["X-Horde"].nextOrder, 1)
     eq(db.markets["X-Horde"].transactions, {})
   end)
@@ -305,7 +305,7 @@ describe("saved data from 0.2 to 0.4", function()
       }, nextOrder = 3, customers = { G = { name = "G", orders = 2, spentCopper = 70000, tipCopper = 50000 } },
       transactions = {} } } }
     local db = ns.Database.load(old)
-    eq(db.schema, 3)
+    eq(db.schema, ns.Database.SCHEMA)
     local m = db.markets.X
     eq(m.orders[1].lateTipCopper, 50000)
     eq(m.customers.G.completed, 1)

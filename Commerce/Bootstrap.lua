@@ -11,10 +11,9 @@ function app:knows(id)
   return self.character.known[id] == true
 end
 
---- What the enchanter's own materials for an enchant cost, in copper, or nil when unknown.
---- Unknown until a price layer provides it (the crafting-market work replaces this).
+--- What the enchanter's own materials for an enchant cost, in copper, or nil when unknown (0.5's prices).
 function app:materialsCost(recipeId)
-  return nil
+  return self.crafts and ns.Crafting.enchantCost(self, recipeId) or nil
 end
 
 function app:requestText(lead)
@@ -293,6 +292,7 @@ function app:start()
   ns.TradeBar:init(self)
   ns.Market:init(self)
   ns.Customers:init(self)
+  ns.Crafting.start(self)
   self:syncKnowledge()
   self:updateWatching()
   local now = self.now()
@@ -465,6 +465,8 @@ local function command(input)
     customer.note = text ~= "" and text or nil
     app.bus:emit("CustomersChanged")
     WoW.print(Util.shortName(customer.name) .. (customer.note and (": " .. customer.note) or ": note cleared."))
+  elseif ns.Crafting.commands[word] then
+    ns.Crafting.commands[word](app, rest)
   elseif word == "orders" then
     ns.Live:show()
     ns.Live:setTab("orders")
@@ -487,6 +489,7 @@ local function command(input)
     WoW.print("/cm mats <text> — the materials whisper (%s becomes the list)")
     WoW.print("/cm thanks on | off | <text> — a thank-you whisper when someone pays")
     WoW.print("/cm autoinvite — invite people with an open request who whisper \"inv\"")
+    for _, line in ipairs(ns.Crafting.HELP) do WoW.print(line) end
     WoW.print("/cm test [message] — try a chat line")
   end
 end
@@ -498,9 +501,9 @@ SlashCmdList.COMMERCE = command
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(_, event, ...)
+  if app.prices and ns.Crafting.EVENTS[event] then ns.Crafting.onEvent(app, event, ...) end
   if event == "ADDON_LOADED" then
     if ... ~= ADDON then return end
-    frame:UnregisterEvent("ADDON_LOADED")
     frame:RegisterEvent("PLAYER_LOGIN")
   elseif event == "PLAYER_LOGIN" then
     app:start()
@@ -511,6 +514,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       "TRADE_PLAYER_ITEM_CHANGED", "TRADE_UPDATE", "UI_INFO_MESSAGE", "UNIT_SPELLCAST_SUCCEEDED" }) do
       frame:RegisterEvent(e)
     end
+    for e in pairs(ns.Crafting.EVENTS) do frame:RegisterEvent(e) end
   elseif WoW.CHAT_EVENTS[event] then
     app:onChat(event, ...)
   elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "NEW_RECIPE_LEARNED" then

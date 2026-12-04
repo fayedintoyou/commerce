@@ -34,13 +34,20 @@ whisper them in one click. It also counts what your market asks for, even when y
   posts on its own.
 - **Links**: `/cm link 9 stam bracer` puts the enchant's link in your chat box; `/cm book` links your whole
   enchanting book.
+- **Craft prices** (`/cm recipes`, or the minimap button): every recipe you know, in every profession,
+  ranked by profit sold to a vendor or at auction (after the 5% cut; `/cm cut 15` at Blackwater). The
+  profession window shows the selected recipe's profit, the most to pay for each reagent ("buy below"), and
+  what gear disenchants into; hover for the breakdown. Prices come from Auctionator (if you have it), vendor
+  prices learned at merchants (your reputation discount included), and your own (`/cm price <item> 50s`). A
+  price nobody knows shows as unknown, never as zero. `/cm de <item>` and `/cm detooltip` say whether gear
+  is worth more sold or disenchanted.
 - **Optional**: `/cm thanks on` whispers a thank-you when someone pays; `/cm autoinvite` invites anyone with
   an open request who whispers "inv". Both are off until you turn them on.
 
 It reads Trade, General and other channels, plus say, yell, whispers and guild chat. Adverts, recipe sales
 and unrelated chat are left out. Nothing is sent without your click unless you turn on an optional feature.
 
-Prices and profit are next: see [docs/design.md](docs/design.md).
+Market data and cooldowns are next: see [docs/design.md](docs/design.md).
 
 ## Install
 

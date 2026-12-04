@@ -4,6 +4,7 @@
 ## Author: fayedintoyou
 ## Version: @version@
 ## SavedVariables: CommerceDB
+## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\Trade_Engraving
 
 Core\Util.lua
@@ -19,9 +20,18 @@ Services\MarketService.lua
 Services\OrderService.lua
 Services\TradeService.lua
 Services\AdvertService.lua
+Services\PriceService.lua
+Services\Disenchant.lua
+Services\RecipeBook.lua
+Services\CraftService.lua
 Adapters\WoW.lua
 UI\Live.lua
 UI\TradeBar.lua
 UI\Market.lua
 UI\Customers.lua
+UI\CraftBlock.lua
+UI\Recipes.lua
+UI\Minimap.lua
+UI\ItemTooltip.lua
+App\Crafting.lua
 Bootstrap.lua
