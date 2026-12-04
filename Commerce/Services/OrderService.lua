@@ -190,7 +190,12 @@ function OrderService:markCompleted(order)
 end
 
 function OrderService:close(order, status, now)
-  if status == "completed" then self:markCompleted(order) end
+  if status == "completed" then
+    self:markCompleted(order)
+  elseif order.status == "completed" then
+    local customer = self.market.customers[order.customer]
+    if customer and (customer.completed or 0) > 0 then customer.completed = customer.completed - 1 end
+  end
   order.status, order.updated = status, now
   self.bus:emit("OrdersChanged")
 end

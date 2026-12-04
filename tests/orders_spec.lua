@@ -132,7 +132,7 @@ describe("saved data", function()
   it("from 0.1 gains orders when it loads", function()
     local old = { schema = 1, markets = { ["X-Horde"] = { leads = {} } }, characters = {}, settings = {}, ignored = {} }
     local db = ns.Database.load(old)
-    eq(db.schema, 2)
+    eq(db.schema, 3)
     eq(db.markets["X-Horde"].nextOrder, 1)
     eq(db.markets["X-Horde"].transactions, {})
   end)
@@ -291,5 +291,54 @@ describe("tips over time", function()
     deal(trade, "G", 10000, 0, 20)
     eq(order.tipCopper, 20000, "80g on 60g")
     eq(market.customers.G.tipCopper, 20000)
+  end)
+end)
+
+describe("saved data from 0.2 to 0.4", function()
+  it("keeps tips given after an order finished, and counts finished orders", function()
+    local old = { schema = 2, settings = {}, ignored = {}, characters = {}, markets = { X = {
+      leads = {}, orders = {
+        [1] = { id = 1, customer = "G", status = "completed", lines = { { recipeId = CRUSADER, done = true } },
+          paidCopper = 70000, tipCopper = 50000, received = {}, trades = {}, created = 0, updated = 0 },
+        [2] = { id = 2, customer = "G", status = "cancelled", lines = {}, paidCopper = 0, received = {}, trades = {},
+          created = 0, updated = 0 },
+      }, nextOrder = 3, customers = { G = { name = "G", orders = 2, spentCopper = 70000, tipCopper = 50000 } },
+      transactions = {} } } }
+    local db = ns.Database.load(old)
+    eq(db.schema, 3)
+    local m = db.markets.X
+    eq(m.orders[1].lateTipCopper, 50000)
+    eq(m.customers.G.completed, 1)
+    local orders = ns.OrderService.new(m, enchanting.index, ns.EventBus.new(), db.settings)
+    eq(orders:settleTip(m.orders[1]), 0, "nothing changes on settling")
+    eq(m.customers.G.tipCopper, 50000)
+  end)
+end)
+
+describe("a tip on an order whose quote becomes unknown", function()
+  it("drops to what's known: unknown is unknown", function()
+    local db = ns.Database.load(nil)
+    db.settings.fees = { [CRUSADER] = 50000 }
+    local market = ns.Database.market(db, "X")
+    local orders = ns.OrderService.new(market, enchanting.index, ns.EventBus.new(), db.settings)
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    order.paidCopper = 70000
+    orders:settleTip(order)
+    eq(order.tipCopper, 20000)
+    orders:addLine(order, SUP_STAM, "customer", 1) -- no fee set for it
+    eq(order.tipCopper, nil)
+    eq(market.customers.G.tipCopper, 0)
+  end)
+
+  it("cancelling a finished order takes it off the customer's finished count", function()
+    local db = ns.Database.load(nil)
+    local market = ns.Database.market(db, "X")
+    local orders = ns.OrderService.new(market, enchanting.index, ns.EventBus.new(), db.settings)
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    orders:close(order, "completed", 1)
+    orders:close(order, "completed", 2)
+    eq(market.customers.G.completed, 1)
+    orders:close(order, "cancelled", 3)
+    eq(market.customers.G.completed, 0)
   end)
 end)

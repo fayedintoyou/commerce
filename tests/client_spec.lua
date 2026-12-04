@@ -101,7 +101,7 @@ describe("in a fake client", function()
     local G, a, calls, fire = fakeClient()
     fire("ADDON_LOADED", "Commerce")
     fire("PLAYER_LOGIN")
-    eq(G.CommerceDB.schema, 2, "saved data made")
+    eq(G.CommerceDB.schema, 3, "saved data made")
     truthy(a.app.character.known[20034], "Crusader read as known")
 
     fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "2. Trade - City", "", "", 0, 2, "Trade")
