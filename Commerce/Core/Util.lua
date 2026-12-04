@@ -16,6 +16,31 @@ function Util.money(copper)
   return sign .. table.concat(parts, " ")
 end
 
+--- "5g", "1g 50s", "1g50s", "75s", ".5g", "5" (gold), "2.5" (gold) -> copper, or nil if it isn't money.
+--- Only digits, one optional point, and each of g, s and c at most once.
+function Util.parseMoney(text)
+  if not text then return nil end
+  text = text:lower():gsub("%s+", "")
+  if text == "" then return nil end
+  if text:match("^%d+%.?%d*$") or text:match("^%.%d+$") then
+    return math.floor(tonumber(text) * 10000 + 0.5)
+  end
+  local copper, seen = 0, {}
+  local rest = text:gsub("(%d*%.?%d+)([gsc])", function(amount, unit)
+    if seen[unit] then copper = nil end
+    seen[unit] = true
+    if copper then copper = copper + math.floor(tonumber(amount) * ({ g = 10000, s = 100, c = 1 })[unit] + 0.5) end
+    return ""
+  end)
+  if rest ~= "" or not copper or not next(seen) then return nil end
+  return copper
+end
+
+--- One word of money with its unit ("5g", "50s"): used to tell "1g 50s" from a name ending in a number.
+function Util.isMoneyWord(word)
+  return word ~= nil and word:lower():match("^%d*%.?%d+[gsc]$") ~= nil
+end
+
 --- "Grimwalker-Stormrage" -> "Grimwalker"; names on the player's own realm come without one.
 function Util.shortName(name)
   return (name and name:match("^([^%-]+)")) or name
@@ -24,7 +49,8 @@ end
 function Util.ago(seconds)
   if seconds < 60 then return math.max(0, math.floor(seconds)) .. "s ago" end
   if seconds < 3600 then return math.floor(seconds / 60) .. "m ago" end
-  return math.floor(seconds / 3600) .. "h ago"
+  if seconds < 2 * 86400 then return math.floor(seconds / 3600) .. "h ago" end
+  return math.floor(seconds / 86400) .. "d ago"
 end
 
 function Util.sortedKeys(t)

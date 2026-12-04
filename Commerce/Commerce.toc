@@ -23,4 +23,5 @@ Adapters\WoW.lua
 UI\Live.lua
 UI\TradeBar.lua
 UI\Market.lua
+UI\Customers.lua
 Bootstrap.lua

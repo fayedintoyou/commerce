@@ -132,7 +132,7 @@ describe("saved data", function()
   it("from 0.1 gains orders when it loads", function()
     local old = { schema = 1, markets = { ["X-Horde"] = { leads = {} } }, characters = {}, settings = {}, ignored = {} }
     local db = ns.Database.load(old)
-    eq(db.schema, 2)
+    eq(db.schema, 3)
     eq(db.markets["X-Horde"].nextOrder, 1)
     eq(db.markets["X-Horde"].transactions, {})
   end)
@@ -186,5 +186,159 @@ describe("ordering again", function()
     eq(orders:fromLead(lead, 5).id, order.id, "the same order")
     eq(#order.lines, 2, "the bracer added, crusader not doubled")
     eq(order.lines[2].materials, "enchanter")
+  end)
+end)
+
+describe("fees and quotes", function()
+  local function setupWithFees(fees, materialsCost)
+    local db = ns.Database.load(nil)
+    db.settings.fees = fees
+    local market = ns.Database.market(db, "X")
+    local bus = ns.EventBus.new()
+    local orders = ns.OrderService.new(market, enchanting.index, bus, db.settings, materialsCost)
+    local trade = ns.TradeService.new(bus, function(id) local r = enchanting.index:get(id) return r and r.slot ~= nil end)
+    bus:on("TradeCompleted", function(t) orders:applyTrade(t, t.closed) end)
+    return orders, trade, market, db
+  end
+  local function pay(trade, who, copper, enchant, t)
+    trade:open(who, t)
+    if enchant then trade:spellCast(enchant) end
+    trade:accept(1, 1, { theirMoney = copper, myMoney = 0, theirItems = {}, myItems = {} })
+    trade:completed(t + 1)
+  end
+
+  it("quote the fees set for each enchant, kept as they were when ordered", function()
+    local orders, _, _, db = setupWithFees({ [CRUSADER] = 50000, [SUP_STAM] = 10000 })
+    local order = orders:create("Grimwalker", { CRUSADER, SUP_STAM }, "customer", 0)
+    eq(orders:quote(order), { fees = 60000, materials = 0, total = 60000, missingFees = 0 })
+    db.settings.fees[CRUSADER] = 80000
+    eq(orders:quote(order).total, 60000, "a later fee change doesn't touch this order")
+  end)
+
+  it("say the quote is unknown when a fee or a material price is", function()
+    local orders = setupWithFees({ [CRUSADER] = 50000 })
+    local order = orders:create("Grimwalker", { CRUSADER, SUP_STAM }, "customer", 0)
+    local q = orders:quote(order)
+    eq(q.total, nil)
+    eq(q.missingFees, 1)
+    local orders2 = setupWithFees({ [CRUSADER] = 50000 })
+    local mine = orders2:create("Grimwalker", { CRUSADER }, "enchanter", 0)
+    eq(orders2:quote(mine).materials, nil, "no price layer yet: my materials are unknown")
+    local orders3 = setupWithFees({ [CRUSADER] = 50000 }, function() return 300000 end)
+    eq(orders3:quote(orders3:create("G", { CRUSADER }, "enchanter", 0)).total, 350000, "with a price, fee plus materials")
+  end)
+
+  it("count what's paid beyond the quote as a tip", function()
+    local orders, trade, market = setupWithFees({ [CRUSADER] = 50000 })
+    local order = orders:create("Grimwalker", { CRUSADER }, "customer", 0)
+    pay(trade, "Grimwalker", 70000, CRUSADER, 10)
+    eq(order.paidCopper, 70000)
+    eq(order.tipCopper, 20000)
+    eq(market.transactions[1].tipCopper, 20000)
+    eq(market.customers.Grimwalker.tipCopper, 20000)
+  end)
+
+  it("count a payment in parts against the quote before any tip", function()
+    local orders, trade = setupWithFees({ [CRUSADER] = 50000, [SUP_STAM] = 10000 })
+    local order = orders:create("Grimwalker", { CRUSADER, SUP_STAM }, "customer", 0)
+    pay(trade, "Grimwalker", 50000, CRUSADER, 10)
+    eq(order.tipCopper, nil, "50g of 60g: no tip yet")
+    pay(trade, "Grimwalker", 15000, SUP_STAM, 20)
+    eq(order.tipCopper, 5000)
+  end)
+
+  it("can't tell a tip without a fee", function()
+    local orders, trade = setupWithFees({})
+    local order = orders:create("Grimwalker", { CRUSADER }, "customer", 0)
+    pay(trade, "Grimwalker", 70000, CRUSADER, 10)
+    eq(order.tipCopper, nil)
+  end)
+end)
+
+describe("tips over time", function()
+  local function setupFees(fees)
+    local db = ns.Database.load(nil)
+    db.settings.fees = fees
+    local market = ns.Database.market(db, "X")
+    local bus = ns.EventBus.new()
+    local orders = ns.OrderService.new(market, enchanting.index, bus, db.settings)
+    local trade = ns.TradeService.new(bus, function(id) local r = enchanting.index:get(id) return r and r.slot ~= nil end)
+    bus:on("TradeCompleted", function(t) orders:applyTrade(t, t.closed) end)
+    return orders, trade, market
+  end
+  local function deal(trade, who, theirs, mine, t)
+    trade:open(who, t)
+    trade:accept(1, 1, { theirMoney = theirs, myMoney = mine, theirItems = {}, myItems = {} })
+    trade:completed(t + 1)
+  end
+
+  it("shrink when change is handed back", function()
+    local orders, trade, market = setupFees({ [CRUSADER] = 50000 })
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    deal(trade, "G", 70000, 0, 10)
+    deal(trade, "G", 0, 20000, 20)
+    eq(order.paidCopper, 50000)
+    eq(order.tipCopper, nil)
+    eq(market.customers.G.tipCopper, 0)
+  end)
+
+  it("aren't double-counted when an enchant is added after paying", function()
+    local orders, trade, market = setupFees({ [CRUSADER] = 50000, [SUP_STAM] = 10000 })
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    deal(trade, "G", 70000, 0, 10)
+    orders:addLine(order, SUP_STAM, "customer", 15)
+    eq(order.tipCopper, 10000, "70g on a 60g quote")
+    deal(trade, "G", 10000, 0, 20)
+    eq(order.tipCopper, 20000, "80g on 60g")
+    eq(market.customers.G.tipCopper, 20000)
+  end)
+end)
+
+describe("saved data from 0.2 to 0.4", function()
+  it("keeps tips given after an order finished, and counts finished orders", function()
+    local old = { schema = 2, settings = {}, ignored = {}, characters = {}, markets = { X = {
+      leads = {}, orders = {
+        [1] = { id = 1, customer = "G", status = "completed", lines = { { recipeId = CRUSADER, done = true } },
+          paidCopper = 70000, tipCopper = 50000, received = {}, trades = {}, created = 0, updated = 0 },
+        [2] = { id = 2, customer = "G", status = "cancelled", lines = {}, paidCopper = 0, received = {}, trades = {},
+          created = 0, updated = 0 },
+      }, nextOrder = 3, customers = { G = { name = "G", orders = 2, spentCopper = 70000, tipCopper = 50000 } },
+      transactions = {} } } }
+    local db = ns.Database.load(old)
+    eq(db.schema, 3)
+    local m = db.markets.X
+    eq(m.orders[1].lateTipCopper, 50000)
+    eq(m.customers.G.completed, 1)
+    local orders = ns.OrderService.new(m, enchanting.index, ns.EventBus.new(), db.settings)
+    eq(orders:settleTip(m.orders[1]), 0, "nothing changes on settling")
+    eq(m.customers.G.tipCopper, 50000)
+  end)
+end)
+
+describe("a tip on an order whose quote becomes unknown", function()
+  it("drops to what's known: unknown is unknown", function()
+    local db = ns.Database.load(nil)
+    db.settings.fees = { [CRUSADER] = 50000 }
+    local market = ns.Database.market(db, "X")
+    local orders = ns.OrderService.new(market, enchanting.index, ns.EventBus.new(), db.settings)
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    order.paidCopper = 70000
+    orders:settleTip(order)
+    eq(order.tipCopper, 20000)
+    orders:addLine(order, SUP_STAM, "customer", 1) -- no fee set for it
+    eq(order.tipCopper, nil)
+    eq(market.customers.G.tipCopper, 0)
+  end)
+
+  it("cancelling a finished order takes it off the customer's finished count", function()
+    local db = ns.Database.load(nil)
+    local market = ns.Database.market(db, "X")
+    local orders = ns.OrderService.new(market, enchanting.index, ns.EventBus.new(), db.settings)
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    orders:close(order, "completed", 1)
+    orders:close(order, "completed", 2)
+    eq(market.customers.G.completed, 1)
+    orders:close(order, "cancelled", 3)
+    eq(market.customers.G.completed, 0)
   end)
 end)

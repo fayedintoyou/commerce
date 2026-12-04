@@ -11,12 +11,19 @@ function app:knows(id)
   return self.character.known[id] == true
 end
 
+--- What the enchanter's own materials for an enchant cost, in copper, or nil when unknown.
+--- Unknown until a price layer provides it (the crafting-market work replaces this).
+function app:materialsCost(recipeId)
+  return nil
+end
+
 function app:requestText(lead)
   local names = {}
   for _, r in ipairs(lead.requests) do
     local recipe = r.recipeId and self.enchanting.index:get(r.recipeId)
     if recipe and self:knows(recipe.id) then
-      table.insert(names, (recipe.name:gsub("^Enchant ", "")))
+      local fee = self.orders:feeFor(recipe.id)
+      table.insert(names, (recipe.name:gsub("^Enchant ", "")) .. (fee and (" (" .. Util.money(fee) .. ")") or ""))
     end
   end
   return #names > 0 and table.concat(names, ", ") or "your enchant"
@@ -174,6 +181,14 @@ function app:postAdvert()
   ns.Live:refresh()
 end
 
+--- A customer by name, with or without the realm, any case.
+function app:findCustomer(name)
+  local want = name:lower()
+  for full, customer in pairs(self.marketData.customers) do
+    if full:lower() == want or Util.shortName(full):lower() == want then return customer end
+  end
+end
+
 --- Finds an enchant from words like "crusader" or "9 stam bracer": the best match this character knows,
 --- else the best match.
 function app:findEnchant(text)
@@ -261,7 +276,8 @@ function app:start()
     function(id) return self:knows(id) end, self.bus)
   -- A stretch left open by a crash or /reload ends where it was last seen.
   if self.marketData.watchingSince then self.market:stop(self.marketData.lastTick or self.marketData.watchingSince) end
-  self.orders = ns.OrderService.new(self.marketData, self.enchanting.index, self.bus)
+  self.orders = ns.OrderService.new(self.marketData, self.enchanting.index, self.bus, self.db.settings,
+    function(recipeId) return self:materialsCost(recipeId) end)
   self.trade = ns.TradeService.new(self.bus, function(id)
     local recipe = self.enchanting.index:get(id)
     return recipe ~= nil and recipe.slot ~= nil
@@ -273,6 +289,7 @@ function app:start()
   ns.Live:init(self)
   ns.TradeBar:init(self)
   ns.Market:init(self)
+  ns.Customers:init(self)
   self:syncKnowledge()
   self:updateWatching()
   local now = self.now()
@@ -408,6 +425,43 @@ local function command(input)
     if link then WoW.insertIntoChat(link) else WoW.print("No link for " .. recipe.name .. ".") end
   elseif word == "book" then
     app:linkBook()
+  elseif word == "fee" then
+    -- "/cm fee crusader 5g", "/cm fee 9 stam bracer 1g 50s", "/cm fee crusader off"
+    -- The price is the last word, or the last two when both carry a unit ("1g 50s"); a bare number before
+    -- it belongs to the enchant ("bracer stam 9 5g").
+    local what, first, second = rest:match("^(.-)%s+(%S+)%s+(%S+)$")
+    local amount, copper
+    if first and Util.isMoneyWord(first) and Util.isMoneyWord(second) then
+      amount = first .. " " .. second
+    else
+      what, amount = rest:match("^(.-)%s+(%S+)$")
+    end
+    copper = amount and Util.parseMoney(amount)
+    local off = amount and amount:lower() == "off"
+    local recipe = what and what ~= "" and app:findEnchant(what)
+    if not recipe or not (copper or off) then
+      return WoW.print("/cm fee <enchant> <amount, like 5g or 1g 50s> — or off")
+    end
+    app.db.settings.fees = app.db.settings.fees or {}
+    app.db.settings.fees[recipe.id] = (not off) and copper or nil
+    WoW.print(recipe.name .. ": " .. (off and "no fee" or Util.money(copper)) .. ". Orders already made keep their quote.")
+  elseif word == "fees" then
+    local fees = app.db.settings.fees or {}
+    local ids = Util.sortedKeys(fees)
+    if #ids == 0 then WoW.print("No fees set. /cm fee crusader 5g sets one.") end
+    for _, id in ipairs(ids) do
+      local recipe = app.enchanting.index:get(id)
+      WoW.print("  " .. (recipe and recipe.name or id) .. ": " .. Util.money(fees[id]))
+    end
+  elseif word == "customers" then
+    ns.Customers:toggle()
+  elseif word == "note" then
+    local name, text = rest:match("^(%S+)%s*(.-)$")
+    local customer = name and app:findCustomer(name)
+    if not customer then return WoW.print("No customer called " .. (name or "?") .. ".") end
+    customer.note = text ~= "" and text or nil
+    app.bus:emit("CustomersChanged")
+    WoW.print(Util.shortName(customer.name) .. (customer.note and (": " .. customer.note) or ": note cleared."))
   elseif word == "orders" then
     ns.Live:show()
     ns.Live:setTab("orders")
@@ -424,6 +478,8 @@ local function command(input)
     WoW.print("/cm orders — open orders; /cm ledger — what you've earned")
     WoW.print("/cm ad [demand | rare | best | pinned | post] — your advert; /cm ad opening|closing|channel <text>")
     WoW.print("/cm pin <enchant> — always include it in adverts")
+    WoW.print("/cm fee <enchant> <amount> — your fee; /cm fees lists them")
+    WoW.print("/cm customers — your customers; /cm note <name> <text> — a note on one")
     WoW.print("/cm link <enchant> — link it in chat; /cm book — link your enchanting book")
     WoW.print("/cm mats <text> — the materials whisper (%s becomes the list)")
     WoW.print("/cm thanks on | off | <text> — a thank-you whisper when someone pays")

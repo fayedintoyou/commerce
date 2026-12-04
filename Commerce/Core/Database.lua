@@ -4,7 +4,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-Database.SCHEMA = 2
+Database.SCHEMA = 3
 
 Database.DEFAULTS = {
   dedupeWindow = 15 * 60,     -- a repeat within this many seconds refreshes a lead instead of adding one
@@ -36,6 +36,20 @@ local migrations = {
     for _, m in pairs(db.markets) do
       m.orders, m.nextOrder = m.orders or {}, m.nextOrder or 1
       m.customers, m.transactions = m.customers or {}, m.transactions or {}
+    end
+  end,
+  -- Fees and quotes: tips are now worked out from payment against the quote. Every tip saved before was a
+  -- plain-gold tip after the order finished, so it moves to lateTipCopper; and customers count finished
+  -- orders, which mark them as regulars.
+  [3] = function(db)
+    for _, m in pairs(db.markets) do
+      for _, order in pairs(m.orders or {}) do
+        if order.tipCopper and not order.lateTipCopper then order.lateTipCopper = order.tipCopper end
+        if order.status == "completed" then
+          local c = m.customers and m.customers[order.customer]
+          if c then c.completed = (c.completed or 0) + 1 end
+        end
+      end
     end
   end,
 }

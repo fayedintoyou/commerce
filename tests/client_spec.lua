@@ -101,7 +101,7 @@ describe("in a fake client", function()
     local G, a, calls, fire = fakeClient()
     fire("ADDON_LOADED", "Commerce")
     fire("PLAYER_LOGIN")
-    eq(G.CommerceDB.schema, 2, "saved data made")
+    eq(G.CommerceDB.schema, 3, "saved data made")
     truthy(a.app.character.known[20034], "Crusader read as known")
 
     fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "2. Trade - City", "", "", 0, 2, "Trade")
@@ -403,5 +403,44 @@ describe("in a fake client", function()
     G.runLater() -- same second as the last refresh: it catches up a second later
     local top = a.app.market:report(a.app.now(), 86400, a.app.character.known, a.app.enchanting.index).rows[1]
     eq(id(m.rows[1]), top.recipeId, "a new ask shows while the window is open")
+  end)
+
+  it("sets fees, quotes them in whispers and orders, and keeps tips apart", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.SlashCmdList.COMMERCE("fee crusader 5g")
+    G.SlashCmdList.COMMERCE("fee 7 stam bracer 1g 50s")
+    G.SlashCmdList.COMMERCE("fee crusader banana")   -- not money: refused, the 5g stays
+    eq(a.app.db.settings.fees, { [20034] = 50000, [13945] = 15000 })
+    G.SlashCmdList.COMMERCE("fee bracer stam 9 5g")  -- the 9 belongs to the enchant: the price is 5g, not 95g
+    eq(a.app.db.settings.fees[13945], 50000)
+    G.SlashCmdList.COMMERCE("fee 7 stam bracer 1g 50s")
+    G.SlashCmdList.COMMERCE("fees")
+
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
+    G.SlashCmdList.COMMERCE("")
+    local buttons = a.Live.rows[1].buttons
+    buttons[2].scripts.OnClick(buttons[2])
+    eq(calls.whispers[1][2], "Hi! I can do Weapon - Crusader (5g). Want an invite?")
+
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    G.tradeWindow.theirMoney = 70000
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 20034)
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    fire("TRADE_CLOSED")
+    local order = a.app.marketData.orders[1]
+    eq(order.lines[1].feeCopper, 50000)
+    eq(order.tipCopper, 20000, "7g paid on a 5g quote: 2g tip")
+
+    G.SlashCmdList.COMMERCE("note grimwalker always tips")
+    eq(a.app.marketData.customers["Grimwalker-LavaLash"].note, "always tips")
+    G.SlashCmdList.COMMERCE("customers")
+    local row = a.Customers.rows[1]
+    eq(rawget(row, "customer").name, "Grimwalker-LavaLash")
+    row.scripts.OnEnter(row)
+    row.scripts.OnClick(row, "RightButton")
+    eq(calls.invites[#calls.invites], "Grimwalker-LavaLash")
   end)
 end)
