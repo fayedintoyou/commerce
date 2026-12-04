@@ -62,13 +62,14 @@ function AdvertService:score(profile, recipe, stats)
   local demand = stats.demand[recipe.id] or 0
   local sellers = stats.competition[recipe.id] or 0
   if profile == "demand" then return demand * 1000 + recipe.skill end
-  if profile == "rare" then return -sellers * 100000 + demand * 1000 + recipe.skill end
+  if profile == "rare" then return -sellers * 1e9 + demand * 1000 + recipe.skill end
   return recipe.skill -- best, and the order within pinned
 end
 
 --- Builds the advert.
 --- @param known set of known recipe ids
---- @return message, list of included recipe ids, list of known enchants left out
+--- @return message (nil if none), list of included recipe ids, list of known enchants left out,
+---   and when there's no message, why: "none known" or "no room"
 function AdvertService:build(profile, known, stats, limit)
   limit = limit or ns.Util.MAX_MESSAGE
   local opening = self.settings.adOpening or AdvertService.DEFAULT_OPENING
@@ -109,6 +110,6 @@ function AdvertService:build(profile, known, stats, limit)
     table.insert(parts, c.label)
     table.insert(ids, c.recipe.id)
   end
-  if #parts == 0 then return nil, ids, left end
+  if #parts == 0 then return nil, ids, left, #candidates == 0 and "none known" or "no room" end
   return opening .. " " .. table.concat(parts, ", ") .. " " .. closing, ids, left
 end

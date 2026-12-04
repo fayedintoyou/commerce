@@ -106,8 +106,8 @@ function Live:build()
 
   self.tabs = {}
   for i, tab in ipairs({ { "leads", "Leads" }, { "orders", "Orders" }, { "advert", "Advert" } }) do
-    local t = button(f, 70)
-    t:SetPoint("TOPLEFT", 8 + (i - 1) * 74, -24)
+    local t = button(f, 64)
+    t:SetPoint("TOPLEFT", 8 + (i - 1) * 67, -24)
     t:SetText(tab[2])
     t:SetScript("OnClick", function() self:setTab(tab[1]) end)
     self.tabs[tab[1]] = t
@@ -184,7 +184,6 @@ function Live:buildAdvert(f)
   p.post = button(p, 120)
   p.post:SetPoint("BOTTOMLEFT", 0, 0)
   p.post:SetScript("OnClick", function() self.app:postAdvert() end)
-  p.post.tip = "Posts the advert above. Commerce never posts on its own."
   local link = button(p, 120)
   link:SetPoint("LEFT", p.post, "RIGHT", 4, 0)
   link:SetText("Link book")
@@ -196,11 +195,12 @@ end
 function Live:fillAdvert(now)
   local app, p = self.app, self.advert
   local profile = app.db.settings.adProfile or "demand"
-  local message, ids, left = app:advert()
+  local message, ids, left, reason = app:advert()
   p.profile:SetText(profile .. GREY .. ": " .. ns.AdvertService.PROFILES[profile] .. "|r")
-  p.text:SetText(message or (GREY .. "No known enchants to list. Open your Enchanting window once.|r"))
+  p.text:SetText(message or (GREY .. (app.ADVERT_REASONS[reason] or "") .. "|r"))
   local channel = app.db.settings.adChannel or "Trade"
-  p.post:SetText("Post to " .. channel)
+  p.post:SetText(#channel <= 8 and ("Post to " .. channel) or "Post")
+  p.post.tip = "Posts the advert above to " .. channel .. ". Commerce never posts on its own."
   p.post:SetEnabled(message ~= nil)
   local last = app.db.settings.adPosted
   p.info:SetText(string.format("%d/%d characters · %d listed, %d left out%s", message and #message or 0,

@@ -75,8 +75,20 @@ describe("an advert", function()
     eq(ad:build("best", set({ CRUSADER }), none), "LFW ench 300! Crusader Tips only, your mats.")
   end)
 
-  it("is nothing when no enchant is known", function()
-    eq(Advert.new(index, {}):build("best", {}, none), nil)
+  it("is nothing when no enchant is known, or the wording leaves no room, and says which", function()
+    local _, _, _, why = Advert.new(index, {}):build("best", {}, none)
+    eq(why, "none known")
+    local long = string.rep("x", 250)
+    local message, _, _, why2 = Advert.new(index, { adOpening = long }):build("best", set({ CRUSADER }), none)
+    eq(message, nil)
+    eq(why2, "no room")
+  end)
+
+  it("keeps rare enchants first however much the common ones are asked for", function()
+    local ad = Advert.new(index, {})
+    local stats = { demand = { [CRUSADER] = 500 }, competition = { [CRUSADER] = 1 } }
+    local _, ids = ad:build("rare", set({ CRUSADER, SUP_STAM }), stats)
+    eq(ids, { SUP_STAM, CRUSADER })
   end)
 end)
 

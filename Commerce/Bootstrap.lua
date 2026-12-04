@@ -114,8 +114,36 @@ end
 
 local AD_DAYS = 7
 
+-- Building an advert reads a week of observations, so it's kept for a minute unless its inputs change.
+local ADVERT_FRESH = 60
+
+local function advertKey(self)
+  local s = self.db.settings
+  local parts = { s.adProfile or "demand", s.adOpening or "", s.adClosing or "" }
+  for _, id in ipairs(Util.sortedKeys(s.pinned or {})) do table.insert(parts, tostring(id)) end
+  for _, id in ipairs(Util.sortedKeys(self.character.known)) do table.insert(parts, tostring(id)) end
+  return table.concat(parts, "|")
+end
+
 function app:advert()
   local now = self.now()
+  local key = advertKey(self)
+  local cache = self.advertCache
+  if cache and cache.key == key and now - cache.at < ADVERT_FRESH then
+    return cache.message, cache.ids, cache.left, cache.reason
+  end
+  local message, ids, left, reason = self:buildAdvert(now)
+  self.advertCache = { key = key, at = now, message = message, ids = ids, left = left, reason = reason }
+  return message, ids, left, reason
+end
+
+local ADVERT_REASONS = {
+  ["none known"] = "No known enchants to advertise yet. Open your Enchanting window once.",
+  ["no room"] = "Your opening and closing leave no room for enchants. Shorten them with /cm ad opening|closing.",
+}
+app.ADVERT_REASONS = ADVERT_REASONS
+
+function app:buildAdvert(now)
   local demand = {}
   for _, d in ipairs((self.market:demand(now, AD_DAYS * 86400))) do demand[d.recipeId] = d.episodes end
   local stats = { demand = demand, competition = self.market:competition(now, AD_DAYS * 86400) }
@@ -136,8 +164,8 @@ end
 
 --- Posts the advert. Only from a click or a typed command.
 function app:postAdvert()
-  local message = self:advert()
-  if not message then return WoW.print("No known enchants to advertise yet.") end
+  local message, _, _, reason = self:advert()
+  if not message then return WoW.print(ADVERT_REASONS[reason] or "Nothing to advertise.") end
   local channelName = self.db.settings.adChannel or "Trade"
   local id = WoW.findChannel(channelName)
   if not id then return WoW.print("You're not in a channel called " .. channelName .. ". /cm ad channel <name> to pick one.") end
@@ -146,12 +174,16 @@ function app:postAdvert()
   ns.Live:refresh()
 end
 
---- Finds an enchant from words like "crusader" or "9 stam bracer".
+--- Finds an enchant from words like "crusader" or "9 stam bracer": the best match this character knows,
+--- else the best match.
 function app:findEnchant(text)
   local obs = self.enchanting.parser:parse("LF " .. text)
   local r = obs.requests[1]
-  local id = r and (r.recipeId or r.candidates[1])
-  return id and self.enchanting.index:get(id)
+  if not r then return nil end
+  for _, id in ipairs(r.candidates) do
+    if self:knows(id) then return self.enchanting.index:get(id) end
+  end
+  return self.enchanting.index:get(r.recipeId or r.candidates[1])
 end
 
 function app:linkBook()
@@ -347,6 +379,8 @@ local function command(input)
     elseif sub == "channel" then
       app.db.settings.adChannel = value ~= "" and value or nil
       WoW.print("Adverts go to " .. (app.db.settings.adChannel or "Trade") .. ".")
+    elseif sub ~= "" then
+      WoW.print("/cm ad demand | rare | best | pinned | post | opening <text> | closing <text> | channel <name>")
     else
       ns.Live:show()
       ns.Live:setTab("advert")

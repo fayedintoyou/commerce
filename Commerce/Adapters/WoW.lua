@@ -180,14 +180,18 @@ end
 
 -- Adverts and links ----------------------------------------------------------------------------------
 
---- The number of the joined channel whose name starts with `name` ("Trade" finds "Trade - City").
+--- The number of the active channel called `name`: "Trade" finds "Trade - City", not "Tradehub", and not
+--- a channel that's listed but off (Trade outside a city).
 function WoW.findChannel(name)
   if not GetChannelList then return nil end
   local list = { GetChannelList() }
   local want = name:lower()
   for i = 1, #list, 3 do
-    local id, channelName = list[i], list[i + 1]
-    if type(channelName) == "string" and channelName:lower():sub(1, #want) == want then return id end
+    local id, channelName, disabled = list[i], list[i + 1], list[i + 2]
+    if type(channelName) == "string" and not disabled then
+      local base = channelName:lower():match("^(.-)%s+%-%s+") or channelName:lower()
+      if base == want or channelName:lower() == want then return id end
+    end
   end
   return nil
 end
@@ -207,16 +211,22 @@ function WoW.recipeLink(id)
   return nil
 end
 
---- A link to the whole profession, which others click to browse your recipes. Needs the window open.
+--- A link to the enchanting book, which others click to browse your recipes. Needs Enchanting open
+--- (the link is of whichever profession window is open).
 function WoW.professionLink()
+  if not WoW.enchantingOpen() then return nil end
   if C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillListLink then return C_TradeSkillUI.GetTradeSkillListLink() end
   return nil
 end
 
---- Puts text (usually a link) into the chat box, opening it if needed.
+--- Puts text (usually a link) into the chat box, opening it if needed. Done on the next frame: a typed
+--- command runs while its own chat box is still open, and the game clears that box right after.
 function WoW.insertIntoChat(text)
-  local insert = ChatEdit_InsertLink or (ChatFrameUtil and ChatFrameUtil.InsertLink)
-  if insert and insert(text) then return end
-  local open = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
-  if open then open(text) end
+  local function insert()
+    local into = ChatEdit_InsertLink or (ChatFrameUtil and ChatFrameUtil.InsertLink)
+    if into and into(text) then return end
+    local open = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
+    if open then open(text) end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(0, insert) else insert() end
 end
