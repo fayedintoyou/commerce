@@ -15,7 +15,7 @@ end
 
 local function bucket(map, key)
   local b = map[key]
-  if not b then b = { demand = {}, unresolved = 0, adverts = 0, customers = {} } map[key] = b end
+  if not b then b = { demand = {}, unresolved = 0, adverts = 0, customers = {}, sellers = {} } map[key] = b end
   return b
 end
 
@@ -42,7 +42,17 @@ function MarketService:record(sender, channel, obs, now)
 
   local hour, day = bucket(m.hourly, math.floor(now / HOUR)), bucket(m.daily, math.floor(now / DAY))
   if obs.kind == "seller" then
-    hour.adverts, day.adverts = hour.adverts + 1, day.adverts + 1
+    for _, b in ipairs({ hour, day }) do
+      b.adverts = b.adverts + 1
+      -- Who advertised each enchant, kept with the buckets so competition covers as long as demand does.
+      b.sellers = b.sellers or {}
+      for _, r in ipairs(obs.requests) do
+        if r.recipeId then
+          b.sellers[r.recipeId] = b.sellers[r.recipeId] or {}
+          b.sellers[r.recipeId][sender] = true
+        end
+      end
+    end
     return false
   end
   if obs.kind ~= "buyer" then return false end
@@ -106,13 +116,15 @@ function MarketService:demand(now, seconds)
 end
 
 --- How many different enchanters advertised each enchant over the last `seconds`: the competition.
+--- Read from the hourly buckets, which keep 30 days, like demand.
 function MarketService:competition(now, seconds)
+  local from = math.floor((now - seconds) / HOUR)
   local sellers = {}
-  for _, o in ipairs(self.market.observations) do
-    if o.kind == "seller" and now - o.t <= seconds then
-      for _, id in ipairs(o.ids) do
+  for key, b in pairs(self.market.hourly) do
+    if key >= from then
+      for id, names in pairs(b.sellers or {}) do
         sellers[id] = sellers[id] or {}
-        sellers[id][o.sender] = true
+        for name in pairs(names) do sellers[id][name] = true end
       end
     end
   end
@@ -129,6 +141,7 @@ end
 --- @param known set of recipe ids the character knows; @param index a RecipeIndex
 --- @return { rows = { {recipeId, asked, perHour, sellers, known} sorted by asked, then sellers },
 ---   hours, customers, unresolved, adverts, askedKnown, askedUnknown }
+--- askedKnown/askedUnknown count requests per enchant: "crusader + 9 stam" is two.
 function MarketService:report(now, seconds, known, index)
   local demand, hours = self:demand(now, seconds)
   local competition = self:competition(now, seconds)

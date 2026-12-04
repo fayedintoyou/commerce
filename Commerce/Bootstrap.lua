@@ -219,6 +219,7 @@ function app:onChat(event, text, sender, _, _, _, _, _, _, channelName)
   local channel = WoW.CHAT_EVENTS[event]
   if channel == "channel" then channel = (channelName and channelName ~= "" and channelName) or "Channel" end
   self.market:record(sender, channel, obs, now)
+  self.bus:emit("MarketChanged")
   local lead, isNew = self.leads:observe(sender, channel, text, obs, now)
   if lead and isNew and shouldAlert(settings, event) then
     if settings.sound then WoW.alert() end
@@ -311,7 +312,13 @@ local function command(input)
     app.bus:emit("LeadsChanged")
     WoW.print("You are " .. word .. ".")
   elseif word == "market" then
-    if tonumber(rest) then demandReport(tonumber(rest)) else ns.Market:toggle() end
+    if tonumber(rest) then
+      demandReport(tonumber(rest))
+    elseif rest == "" then
+      ns.Market:toggle()
+    else
+      WoW.print("/cm market opens the window; /cm market <days> prints a summary.")
+    end
   elseif word == "sync" then
     app:syncKnowledge()
     local n = 0

@@ -398,5 +398,10 @@ describe("in a fake client", function()
     eq(known, { 13945, 20034 })
     m.periodButtons.day.scripts.OnClick(m.periodButtons.day)
     eq(m.period, "day")
+    m.filterButtons.all.scripts.OnClick(m.filterButtons.all)
+    G.clock = G.clock + 2 -- the window refreshes at most once a second
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader pls", "Newbuyer", "", "", "", "", 0, 2, "Trade")
+    local top = a.app.market:report(a.app.now(), 86400, a.app.character.known, a.app.enchanting.index).rows[1]
+    eq(id(m.rows[1]), top.recipeId, "a new ask shows while the window is open")
   end)
 end)

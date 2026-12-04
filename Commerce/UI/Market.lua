@@ -34,6 +34,13 @@ end
 function Market:init(app)
   self.app = app
   self.period, self.filter, self.page = "week", "all", 1
+  -- New asks and adverts show while the window is open (at most once a second).
+  app.bus:on("MarketChanged", function()
+    local now = app.now()
+    if self.lastRefresh and now - self.lastRefresh < 1 then return end
+    self:refresh()
+  end)
+  app.bus:on("KnowledgeChanged", function() self:refresh() end)
 end
 
 function Market:build()
@@ -159,13 +166,14 @@ end
 
 function Market:refresh()
   if not self.frame or not self.frame:IsShown() then return end
+  self.lastRefresh = self.app.now()
   local report = self:report()
   for name, b in pairs(self.periodButtons) do b:SetEnabled(name ~= self.period) end
   for name, b in pairs(self.filterButtons) do b:SetEnabled(name ~= self.filter) end
 
   local asked = report.askedKnown + report.askedUnknown
   self.summary:SetText(string.format(
-    "%s hours of chat watched · %d customers · %d asks (%s%d you can do|r, %s%d you can't|r) · %d unnamed · %d adverts seen",
+    "%s hours of chat watched · %d customers · %d enchants asked for (%s%d you can do|r, %s%d you can't|r) · %d unnamed · %d adverts seen",
     string.format("%.1f", report.hours), report.customers, asked, GREEN, report.askedKnown, RED,
     report.askedUnknown, report.unresolved, report.adverts))
 
@@ -180,10 +188,11 @@ function Market:refresh()
     row.recipeId = r and r.recipeId
     if r then
       local recipe = index:get(r.recipeId)
-      row.name:SetText((r.known and "" or GREY) .. (recipe and recipe.name:gsub("^Enchant ", "") or r.recipeId))
+      local name = recipe and recipe.name:gsub("^Enchant ", "") or tostring(r.recipeId)
+      row.name:SetText(r.known and name or (GREY .. name .. "|r"))
       row.asked:SetText(r.asked > 0 and r.asked or (GREY .. "—|r"))
       row.rate:SetText(r.perHour and string.format("%.2f", r.perHour) or (GREY .. "—|r"))
-      row.sellers:SetText(r.sellers > 0 and ((r.sellers >= 3 and GOLD or "") .. r.sellers .. "|r") or (GREY .. "0|r"))
+      row.sellers:SetText(r.sellers >= 3 and (GOLD .. r.sellers .. "|r") or r.sellers > 0 and r.sellers or (GREY .. "0|r"))
       row.status:SetText(r.known and (GREEN .. "known|r") or (RED .. (recipe and recipe.source or "?") .. "|r"))
       row:Show()
     else

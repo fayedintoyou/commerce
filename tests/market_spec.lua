@@ -38,4 +38,15 @@ describe("the market report", function()
     eq(#r.rows, 1)
     eq(r.rows[1].recipeId, SUP_STAM)
   end)
+
+  it("counts sellers over the whole period, after raw observations are pruned", function()
+    local market = setup()
+    say(market, "S1", "WTS enchants: crusader, fiery", 0)
+    say(market, "S2", "LFW ench crusader", 20 * 86400)
+    market:prune(25 * 86400) -- raw observations keep 14 days
+    local r = market:report(25 * 86400, 30 * 86400, {}, enchanting.index)
+    local crusader
+    for _, row in ipairs(r.rows) do if row.recipeId == CRUSADER then crusader = row end end
+    eq(crusader.sellers, 2, "both enchanters in the month")
+  end)
 end)
