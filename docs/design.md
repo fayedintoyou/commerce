@@ -1,0 +1,103 @@
+# Commerce design
+
+Commerce is a WoW Forever addon for enchanters selling their services. It finds customers in chat, runs
+their orders, and counts what the market asks for. It's open source (MIT), needs no other addon, and has no
+backend. Enchanting comes first. The core is written so other professions can be added later, but none are
+built ahead of need.
+
+This revises the initial proposal (December 2026). The main changes:
+
+- **It covers everything Enchanting4Ever does, and more.** Enchanting4Ever is a closed (All Rights Reserved)
+  Forever addon with a live customer feed, orders, a trade-window enchant bar and adverts. Commerce matches
+  all of that so it can replace it, under our own control. It's written from scratch: nothing is copied from
+  Enchanting4Ever or any other closed addon.
+- **Passive market intelligence ships in 0.1, not 0.3.** It's what sets Commerce apart: demand per hour of
+  chat watched, unknown-recipe demand, and later the ledger.
+- **The recipe catalog comes from Forever data.** About 95 of Forever's enchants changed materials from
+  Classic. `tools/catalog.mjs` builds the catalog from anvil's audited recipe list and Wowhead's Forever
+  tooltips.
+- **Forever carries Midnight's addon rules.** Inside instances, chat reaches addons as secret values and
+  addons can't message players. Commerce skips secret messages, and it counts only time outside instances as
+  watched.
+
+## Domain
+
+Observations, leads, orders and transactions are separate facts. One is never inferred from another.
+
+| Record | What it is |
+|---|---|
+| Recipe | Canonical id (the crafting spell id), slot, effect, size, reagents. Generated. |
+| Known recipes | What each character has learned, read from the profession window. |
+| Observation | One parsed chat line: who, where, when, kind, enchants, parser version. Kept 14 days. |
+| Demand episode | One person asking for one set of enchants; repeats within the window count once. |
+| Lead | One person currently asking. The feed shows these. |
+| Order *(0.2)* | Accepted work: lines, material policy, quote snapshot, status. |
+| Transaction *(0.2)* | Money that actually changed hands in a trade, plus tips; reconciled by the player. |
+
+Lead: `new → contacted → invited → (accepted → order) | dismissed | expired`. A person dismissed who asks
+for something new comes back; one repeating the same ask doesn't.
+
+Order *(0.2)*: `accepted → awaiting → trade seen → completed`, with cancel and partial. Party and trade
+events are evidence, not proof: the player can correct anything.
+
+## Parser
+
+Rules, not a model. A line is normalised, its game links read (enchant links name the recipe exactly), then
+tokenised and scanned for slot words, effect words, grades, sizes and material phrases from
+`Professions/Enchanting/Vocabulary.lua`. Each effect pairs with its nearest slot and the number before it,
+and `RecipeIndex` narrows the candidates:
+
+- **high**: one enchant fits (slot and size given, or a name only one slot has: "crusader", "lotus claw")
+- **medium**: several fit ("stam bracers"); the biggest is shown first, with a "?"
+- **low**: no slot and no unique name; recorded, not shown as an enchant
+
+Message kinds: `buyer`, `seller` (adverts and enchanters' lists), `recipe_sale` / `recipe_wanted` (formulas,
+not services), `mention`, `none`. "Anyone selling crusader?" is a buyer. Every misread found in the game
+becomes a line in `tests/fixtures/chat.lua`.
+
+## Market intelligence
+
+Demand, seller activity and confirmed sales are counted separately. Demand is per episode, and is divided by
+hours watched, so a day spent raiding doesn't look like a quiet market. Hourly buckets keep 30 days, daily
+buckets 180. `/cm market` reports it now; the Market window comes in 0.4.
+
+## Storage
+
+`CommerceDB` is account-wide, with a schema version and numbered migrations. It's split into markets (one per
+realm and faction) and characters. Raw chat isn't kept, only parsed observations. Everything has a retention
+setting (`Core/Database.lua`). SavedVariables are only written at logout or `/reload`, so a crash loses that
+session.
+
+## Layers
+
+| Layer | Files | Game API? |
+|---|---|---|
+| UI | `UI/` | yes |
+| App wiring | `Bootstrap.lua` | yes |
+| Services | `Services/` | no |
+| Domain data | `Professions/`, `Core/` | no |
+| Game adapter | `Adapters/WoW.lua` | only here |
+
+Services take a clock and data tables, so `tests/` runs them under plain LuaJIT. `tests/client_spec.lua`
+runs the whole addon against a fake client.
+
+## Roadmap
+
+| Release | Scope |
+|---|---|
+| **0.1 Foundation** | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
+| **0.2 Orders and trade** | Orders from leads, material policy, the trade window: materials received, gold paid, tips, an enchant bar for the customer's ordered enchants. Session gold counter, customer list, thank-you whisper on payment (opt-in), auto-invite on "inv" (opt-in, if the client allows it). |
+| **0.3 Adverts and links** | Link recipes or the whole enchanting book to chat. An advert builder that fits the 255-character limit, with profiles (high demand, high margin, rare, favourites, guild). The player always presses send. |
+| **0.4 Market window** | Demand by enchant, unknown-recipe demand, seller activity, coverage. |
+| **0.5 Business** | Prices (Auctionator's public API, manual overrides), quotes, ledger, profit, customer history. |
+| **0.6 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages. |
+| **1.0** | Polished UI, settings panel, docs, performance, stable data. |
+
+## Rules that hold throughout
+
+- Contact is always the player's click. Nothing whispers or invites on its own, except the opt-in 0.2
+  features, and those only if the platform check allows them.
+- Money is whole copper. A missing price is unknown, never zero.
+- Auctionator only through `Auctionator.API.v1`; its code isn't read or copied.
+- Umbral Market prices, if ever shown, carry the visible "Data by Umbral Market" credit.
+- No shared libraries with muster or anvil until real duplication earns one.

@@ -1,0 +1,117 @@
+local enchanting = ns.Registry.get("enchanting")
+local parser = enchanting.parser
+
+local function setup(known)
+  local db = ns.Database.load(nil)
+  local market = ns.Database.market(db, "PvE Horde")
+  local bus = ns.EventBus.new()
+  local events = {}
+  bus:on("LeadAdded", function(lead) table.insert(events, "added " .. lead.sender) end)
+  local knows = function(id) return known and known[id] or false end
+  return ns.LeadService.new(market, db.settings, db.ignored, knows, bus), ns.MarketService.new(market, db.settings), events, db
+end
+
+local function say(leads, market, sender, text, now)
+  local obs = parser:parse(text)
+  market:record(sender, "Trade", obs, now)
+  return leads:observe(sender, "Trade", text, obs, now)
+end
+
+describe("leads", function()
+  it("are made from buyers only", function()
+    local leads, market = setup()
+    truthy(say(leads, market, "Grimwalker", "LF ench crusader my mats", 0))
+    eq(say(leads, market, "Sellsalot", "LFW ench 300 crusader fiery", 0), nil, "an advert")
+    eq(say(leads, market, "Recipeguy", "WTS crusader recipe", 0), nil, "a recipe sale")
+    eq(#leads:open(), 1, "open leads")
+  end)
+
+  it("count a repeated ask once and keep its newest wording", function()
+    local leads, market = setup()
+    local first, isNew = say(leads, market, "Grimwalker", "LF ench crusader my mats", 0)
+    truthy(isNew, "first ask is new")
+    local again, isNew2 = say(leads, market, "Grimwalker", "LF ench crusader my mats!!", 120)
+    eq(again.id, first.id, "same lead")
+    eq(isNew2, false, "repeat is not new")
+    eq(again.count, 2, "times asked")
+    eq(again.message, "LF ench crusader my mats!!")
+  end)
+
+  it("add a second enchant the same person asks for", function()
+    local leads, market = setup()
+    say(leads, market, "Grimwalker", "LF ench crusader", 0)
+    local lead = say(leads, market, "Grimwalker", "also need +7 agi gloves", 60)
+    eq(#lead.requests, 2, "requests")
+  end)
+
+  it("start over once the repeat window has passed", function()
+    local leads, market = setup()
+    local first = say(leads, market, "Grimwalker", "LF ench crusader", 0)
+    local later, isNew = say(leads, market, "Grimwalker", "LF ench crusader", 20 * 60)
+    truthy(later.id ~= first.id and isNew, "a new lead after the window")
+  end)
+
+  it("stay dismissed when the same ask repeats, and return for a new one", function()
+    local leads, market = setup()
+    local lead = say(leads, market, "Grimwalker", "LF ench crusader", 0)
+    leads:setStatus(lead.id, "dismissed", 1)
+    local _, isNew = say(leads, market, "Grimwalker", "LF ench crusader", 60)
+    eq(isNew, false, "same ask stays dismissed")
+    eq(#leads:open(), 0, "no open leads")
+    local _, isNew2 = say(leads, market, "Grimwalker", "LF 9 stam bracers too", 120)
+    truthy(isNew2, "a new ask brings them back")
+  end)
+
+  it("skip people the player ignored", function()
+    local leads, market = setup()
+    leads:ignore("Spammer")
+    eq(say(leads, market, "Spammer", "LF ench crusader", 0), nil)
+  end)
+
+  it("expire when nobody acts on them", function()
+    local leads, market = setup()
+    say(leads, market, "Grimwalker", "LF ench crusader", 0)
+    leads:tidy(31 * 60)
+    eq(#leads:open(), 0)
+  end)
+
+  it("can be limited to enchants this character knows", function()
+    local leads, market, _, db = setup({ [20034] = true })
+    db.settings.onlyKnown = true
+    truthy(say(leads, market, "A", "LF ench crusader", 0), "known")
+    eq(say(leads, market, "B", "LF 9 stam bracers", 0), nil, "unknown")
+  end)
+end)
+
+describe("the market", function()
+  it("counts demand episodes per watched hour, not repeats", function()
+    local leads, market = setup()
+    market:watching(0)
+    say(leads, market, "A", "LF ench crusader", 100)
+    say(leads, market, "A", "LF ench crusader", 200)      -- repeat: same episode
+    say(leads, market, "B", "lf crusader pls", 300)
+    say(leads, market, "C", "LF 9 stam bracers", 400)
+    say(leads, market, "S", "LFW ench 300 crusader", 500)  -- an advert: not demand
+    market:stop(7200)
+    local list, hours = market:demand(7200, 86400)
+    eq(hours, 2, "watched hours")
+    eq(list[1].recipeId, 20034, "most wanted")
+    eq(list[1].episodes, 2, "crusader episodes")
+    eq(list[1].perHour, 1, "crusader per watched hour")
+  end)
+
+  it("forgets raw observations after their retention", function()
+    local leads, market, _, db = setup()
+    say(leads, market, "A", "LF ench crusader", 0)
+    market:prune(15 * 86400)
+    eq(#ns.Database.market(db, "PvE Horde").observations, 0)
+  end)
+end)
+
+describe("money", function()
+  it("is shown in gold, silver and copper", function()
+    eq(ns.Util.money(123456), "12g 34s 56c")
+    eq(ns.Util.money(50000), "5g")
+    eq(ns.Util.money(0), "0c")
+  end)
+end)

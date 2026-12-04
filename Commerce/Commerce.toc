@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Commerce
+## Notes: Find enchanting customers in chat, run their orders, and see what the market wants.
+## Author: fayedintoyou
+## Version: @version@
+## SavedVariables: CommerceDB
+## IconTexture: Interface\Icons\Trade_Engraving
+
+Core\Util.lua
+Core\EventBus.lua
+Core\Database.lua
+Professions\Enchanting\Catalog.lua
+Professions\Enchanting\Vocabulary.lua
+Professions\Registry.lua
+Services\RecipeIndex.lua
+Services\ChatParser.lua
+Services\LeadService.lua
+Services\MarketService.lua
+Adapters\WoW.lua
+UI\Live.lua
+Bootstrap.lua
