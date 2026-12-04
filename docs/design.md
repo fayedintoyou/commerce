@@ -31,14 +31,22 @@ Observations, leads, orders and transactions are separate facts. One is never in
 | Observation | One parsed chat line: who, where, when, kind, enchants, parser version. Kept 14 days. |
 | Demand episode | One person asking for one set of enchants; repeats within the window count once. |
 | Lead | One person currently asking. The feed shows these. |
-| Order *(0.2)* | Accepted work: lines, material policy, quote snapshot, status. |
-| Transaction *(0.2)* | Money that actually changed hands in a trade, plus tips; reconciled by the player. |
+| Order | Accepted work: one line per enchant, who brings its materials, materials received, paid so far. Quotes come in 0.5. |
+| Customer | Name, first and last seen, orders, net spent. |
+| Transaction | One finished trade: money and items each way, enchants cast in it, `observed` until the player confirms. |
 
 Lead: `new → contacted → invited → (accepted → order) | dismissed | expired`. A person dismissed who asks
 for something new comes back; one repeating the same ask doesn't.
 
-Order *(0.2)*: `accepted → awaiting → trade seen → completed`, with cancel and partial. Party and trade
-events are evidence, not proof: the player can correct anything.
+Order: `accepted → completed | cancelled`; the lines say what's done. A finished trade marks done each
+enchant cast onto their item during it (one per trade, since the "will not be traded" slot holds one item),
+uses up that enchant's share of the materials they handed over, and adds the gold. An order with every line
+done and something paid completes itself. Trades are evidence, not proof: the player can mark lines, change
+who brings materials, and complete or cancel by hand.
+
+A trade counts as finished when both sides had accepted when the window closed, or when the game says
+"Trade complete" (the two can arrive in either order). Anything else was cancelled, and an enchant cast in a
+cancelled trade never happened.
 
 ## Parser
 
@@ -85,8 +93,8 @@ runs the whole addon against a fake client.
 
 | Release | Scope |
 |---|---|
-| **0.1 Foundation** | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
-| **0.2 Orders and trade** | Orders from leads, material policy, the trade window: materials received, gold paid, tips, an enchant bar for the customer's ordered enchants. Session gold counter, customer list, thank-you whisper on payment (opt-in), auto-invite on "inv" (opt-in, if the client allows it). |
+| **0.1 Foundation** *(built)* | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
+| **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.5). |
 | **0.3 Adverts and links** | Link recipes or the whole enchanting book to chat. An advert builder that fits the 255-character limit, with profiles (high demand, high margin, rare, favourites, guild). The player always presses send. |
 | **0.4 Market window** | Demand by enchant, unknown-recipe demand, seller activity, coverage. |
 | **0.5 Business** | Prices (Auctionator's public API, manual overrides), quotes, ledger, profit, customer history. |
@@ -95,8 +103,8 @@ runs the whole addon against a fake client.
 
 ## Rules that hold throughout
 
-- Contact is always the player's click. Nothing whispers or invites on its own, except the opt-in 0.2
-  features, and those only if the platform check allows them.
+- Contact is always the player's click. Nothing whispers or invites on its own, except the two opt-in 0.2
+  features (thank-you on payment, invite on "inv"), which are off until turned on.
 - Money is whole copper. A missing price is unknown, never zero.
 - Auctionator only through `Auctionator.API.v1`; its code isn't read or copied.
 - Umbral Market prices, if ever shown, carry the visible "Data by Umbral Market" credit.

@@ -13,11 +13,19 @@ whisper them in one click. It also counts what your market asks for, even when y
 - **Market** (`/cm market [days]`): the enchants asked for most, per hour of chat you watched, and which
   ones you don't know. Time inside instances isn't counted, since chat isn't readable there.
 - **Your recipes**: read from the Enchanting window when you open it (`/cm sync`).
+- **Orders** (the Orders tab, or `/cm orders`): press **Order** on a lead, or just open a trade with
+  someone who asked. Each order shows its enchants, what they still have to bring (**Mats** whispers them
+  the list) and what they've paid.
+- **Trading**: a bar beside the trade window lists their enchants; a click casts one onto their item (keep
+  Enchanting open). When the trade goes through, the enchant is marked done, their materials and gold are
+  recorded, and the order completes once everything is done and paid. `/cm ledger` shows what you've earned.
+- **Optional**: `/cm thanks on` whispers a thank-you when someone pays; `/cm autoinvite` invites anyone with
+  an open request who whispers "inv". Both are off until you turn them on.
 
 It reads Trade, General and other channels, plus say, yell, whispers and guild chat. Adverts, recipe sales
-and unrelated chat are left out. Nothing is sent without your click.
+and unrelated chat are left out. Nothing is sent without your click unless you turn on an optional feature.
 
-Orders, the trade window, adverts and a market window are next: see [docs/design.md](docs/design.md).
+Recipe links, adverts and a market window are next: see [docs/design.md](docs/design.md).
 
 ## Install
 

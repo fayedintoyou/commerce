@@ -4,7 +4,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-Database.SCHEMA = 1
+Database.SCHEMA = 2
 
 Database.DEFAULTS = {
   dedupeWindow = 15 * 60,     -- a repeat within this many seconds refreshes a lead instead of adding one
@@ -19,6 +19,9 @@ Database.DEFAULTS = {
   showUnresolved = true,      -- show "LF ench" with no enchant named
   onlyKnown = false,          -- hide requests for enchants this character doesn't know
   availability = "available", -- available, busy, away, guild, manual
+  orderFromTrade = true,      -- opening a trade with someone who asked starts their order
+  thankOnPayment = false,     -- whisper a thank-you when a customer pays (automatic: off until checked in game)
+  autoInvite = false,         -- invite someone with an open request who whispers "inv" (automatic: off until checked)
 }
 
 local migrations = {
@@ -27,6 +30,13 @@ local migrations = {
     db.characters = db.characters or {}
     db.settings = db.settings or {}
     db.ignored = db.ignored or {}
+  end,
+  -- 0.2: orders, customers and the money seen in trades.
+  [2] = function(db)
+    for _, m in pairs(db.markets) do
+      m.orders, m.nextOrder = m.orders or {}, m.nextOrder or 1
+      m.customers, m.transactions = m.customers or {}, m.transactions or {}
+    end
   end,
 }
 
@@ -48,7 +58,10 @@ end
 function Database.market(db, key)
   local m = db.markets[key]
   if not m then
-    m = { leads = {}, nextLead = 1, observations = {}, hourly = {}, daily = {}, coverage = {}, episodes = {} }
+    m = {
+      leads = {}, nextLead = 1, observations = {}, hourly = {}, daily = {}, coverage = {}, episodes = {},
+      orders = {}, nextOrder = 1, customers = {}, transactions = {},
+    }
     db.markets[key] = m
   end
   return m

@@ -33,3 +33,21 @@ function Util.sortedKeys(t)
   table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
   return keys
 end
+
+-- A chat message's limit.
+Util.MAX_MESSAGE = 255
+
+--- Shortens a message to fit one chat line, cutting at a comma or else a space, and ending it with "...".
+function Util.fit(message, limit)
+  limit = limit or Util.MAX_MESSAGE
+  if #message <= limit then return message end
+  local head = message:sub(1, limit - 3)
+  -- A comma only if it keeps most of the message; else the last space.
+  local atComma = head:match("^(.*),")
+  if atComma and #atComma < #head * 0.75 then atComma = nil end
+  local cut = atComma or head:match("^(.*%S)%s") or head
+  return (cut:gsub("[,%s]+$", "")) .. "..."
+end
+
+-- WoW's fonts lack "✓"; the ready-check tick is a texture that sits in text.
+Util.TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t"

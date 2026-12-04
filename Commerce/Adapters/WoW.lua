@@ -11,6 +11,15 @@ function WoW.now()
   return time()
 end
 
+--- Every name Commerce stores is "Name-Realm". Chat already names senders that way; the trade window and
+--- others leave the realm off for people on ours.
+function WoW.fullName(name)
+  if not name or name:find("-", 1, true) then return name end
+  local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+  if not realm or realm == "" then realm = (GetRealmName() or ""):gsub("[%s%-]", "") end
+  return name .. "-" .. realm
+end
+
 function WoW.playerName()
   return UnitName("player")
 end
@@ -106,3 +115,65 @@ WoW.CHAT_EVENTS = {
   CHAT_MSG_CHANNEL = "channel", CHAT_MSG_SAY = "Say", CHAT_MSG_YELL = "Yell",
   CHAT_MSG_WHISPER = "Whisper", CHAT_MSG_GUILD = "Guild",
 }
+
+-- Trading ------------------------------------------------------------------------------------------
+
+local TRADE_SLOTS = 6 -- the slots that change hands; slot 7 is "will not be traded", where enchants go
+
+--- The other side of the open trade, as "Name" or "Name-Realm".
+function WoW.tradePartner()
+  local name, realm = UnitName("NPC")
+  if not name then return nil end
+  return (realm and realm ~= "") and (name .. "-" .. realm:gsub("[%s%-]", "")) or WoW.fullName(name)
+end
+
+local function itemsOf(linkOf, infoOf)
+  local items = {}
+  if not linkOf then return items end
+  for slot = 1, TRADE_SLOTS do
+    local link = linkOf(slot)
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if id then
+      local count = infoOf and select(3, infoOf(slot)) or 1
+      items[id] = (items[id] or 0) + (count or 1)
+    end
+  end
+  return items
+end
+
+--- What both sides have put up right now.
+function WoW.tradeSnapshot()
+  return {
+    theirMoney = GetTargetTradeMoney and tonumber(GetTargetTradeMoney()) or 0,
+    myMoney = GetPlayerTradeMoney and tonumber(GetPlayerTradeMoney()) or 0,
+    theirItems = itemsOf(GetTradeTargetItemLink, GetTradeTargetItemInfo),
+    myItems = itemsOf(GetTradePlayerItemLink, GetTradePlayerItemInfo),
+  }
+end
+
+--- The game's "Trade complete." message, to compare UI_INFO_MESSAGE against.
+function WoW.isTradeComplete(message)
+  return ERR_TRADE_COMPLETE ~= nil and message == ERR_TRADE_COMPLETE
+end
+
+function WoW.enchantingOpen()
+  local api = C_TradeSkillUI
+  local base = api and api.GetBaseProfessionInfo and api.GetBaseProfessionInfo()
+  return base ~= nil and (base.professionID == ENCHANTING_SKILL_LINE or base.parentProfessionID == ENCHANTING_SKILL_LINE)
+end
+
+--- Casts an enchant onto the item in the trade's "will not be traded" slot. Only ever called from a click.
+--- Returns nil when it went ahead, or a reason it couldn't.
+function WoW.enchantTradeItem(recipeId)
+  local api = C_TradeSkillUI
+  if not api or not api.CraftRecipe then return "This client can't cast enchants for addons." end
+  if not WoW.enchantingOpen() then
+    if api.OpenTradeSkill then api.OpenTradeSkill(ENCHANTING_SKILL_LINE) end
+    return "Opening Enchanting. Click again once it's open."
+  end
+  api.CraftRecipe(recipeId)
+  if ClickTargetTradeButton then
+    ClickTargetTradeButton(TRADE_ENCHANT_SLOT or (TRADE_SLOTS + 1))
+  end
+  return nil
+end
