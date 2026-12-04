@@ -37,6 +37,16 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
 | `InviteUnit` works from a whisper event, without a click | `/cm autoinvite` (off by default) | unverified |
 | An automatic thank-you whisper is acceptable to Blizzard | `/cm thanks on` (off by default) | unverified |
 
+## Adverts and links (0.3)
+
+| Assumption | Used by | Status |
+|---|---|---|
+| `GetChannelList()` returns id, name, disabled for each joined channel | finding Trade | unverified |
+| `SendChatMessage(msg, "CHANNEL", nil, id)` works from a click or typed command (it's blocked otherwise) | Post button, `/cm ad post` | unverified |
+| `C_TradeSkillUI.GetRecipeLink(id)` (or `C_Spell.GetSpellLink`) links an enchant | `/cm link` | unverified |
+| `C_TradeSkillUI.GetTradeSkillListLink()` links the open profession | `/cm book`, Link book | unverified |
+| `ChatEdit_InsertLink` or `ChatFrameUtil.InsertLink` puts text in the chat box | links | unverified |
+
 ## Test in the game
 
 1. `/cm test` adds a fake lead from "Testbuyer". Open the feed with `/cm`.
@@ -45,3 +55,5 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
 4. Enter a dungeon and come out: `/cm market` hours should not count the time inside.
 5. With a friend (a trade needs a real player): they say "LF ench crusader my mats". Open Enchanting, trade them, click the enchant on the bar beside the trade window,
    both accept. `/cm orders` should show it done and paid, and `/cm ledger` the gold.
+6. `/cm ad`, then **Post to Trade** in a city: the advert should appear in Trade. `/cm link crusader` and
+   `/cm book` (with Enchanting open) should put links in the chat box.

@@ -110,6 +110,87 @@ function app:maybeAutoInvite(text, sender)
   return true
 end
 
+-- Adverts ------------------------------------------------------------------------------------------
+
+local AD_DAYS = 7
+
+-- Building an advert reads a week of observations, so it's kept for a minute unless its inputs change.
+local ADVERT_FRESH = 60
+
+local function advertKey(self)
+  local s = self.db.settings
+  local parts = { s.adProfile or "demand", s.adOpening or "", s.adClosing or "" }
+  for _, id in ipairs(Util.sortedKeys(s.pinned or {})) do table.insert(parts, tostring(id)) end
+  for _, id in ipairs(Util.sortedKeys(self.character.known)) do table.insert(parts, tostring(id)) end
+  return table.concat(parts, "|")
+end
+
+function app:advert()
+  local now = self.now()
+  local key = advertKey(self)
+  local cache = self.advertCache
+  if cache and cache.key == key and now - cache.at < ADVERT_FRESH then
+    return cache.message, cache.ids, cache.left, cache.reason
+  end
+  local message, ids, left, reason = self:buildAdvert(now)
+  self.advertCache = { key = key, at = now, message = message, ids = ids, left = left, reason = reason }
+  return message, ids, left, reason
+end
+
+local ADVERT_REASONS = {
+  ["none known"] = "No known enchants to advertise yet. Open your Enchanting window once.",
+  ["no room"] = "Your opening and closing leave no room for enchants. Shorten them with /cm ad opening|closing.",
+}
+app.ADVERT_REASONS = ADVERT_REASONS
+
+function app:buildAdvert(now)
+  local demand = {}
+  for _, d in ipairs((self.market:demand(now, AD_DAYS * 86400))) do demand[d.recipeId] = d.episodes end
+  local stats = { demand = demand, competition = self.market:competition(now, AD_DAYS * 86400) }
+  return self.adverts:build(self.db.settings.adProfile or "demand", self.character.known, stats)
+end
+
+function app:cycleAdvertProfile(step)
+  local order = ns.AdvertService.ORDER
+  local current = self.db.settings.adProfile or "demand"
+  for i, name in ipairs(order) do
+    if name == current then
+      self.db.settings.adProfile = order[(i - 1 + step) % #order + 1]
+      break
+    end
+  end
+  ns.Live:refresh()
+end
+
+--- Posts the advert. Only from a click or a typed command.
+function app:postAdvert()
+  local message, _, _, reason = self:advert()
+  if not message then return WoW.print(ADVERT_REASONS[reason] or "Nothing to advertise.") end
+  local channelName = self.db.settings.adChannel or "Trade"
+  local id = WoW.findChannel(channelName)
+  if not id then return WoW.print("You're not in a channel called " .. channelName .. ". /cm ad channel <name> to pick one.") end
+  WoW.postToChannel(message, id)
+  self.db.settings.adPosted = self.now()
+  ns.Live:refresh()
+end
+
+--- Finds an enchant from words like "crusader" or "9 stam bracer": the best match this character knows,
+--- else the best match.
+function app:findEnchant(text)
+  local obs = self.enchanting.parser:parse("LF " .. text)
+  local r = obs.requests[1]
+  if not r then return nil end
+  for _, id in ipairs(r.candidates) do
+    if self:knows(id) then return self.enchanting.index:get(id) end
+  end
+  return self.enchanting.index:get(r.recipeId or r.candidates[1])
+end
+
+function app:linkBook()
+  local link = WoW.professionLink()
+  if link then WoW.insertIntoChat(link) else WoW.print("Open your Enchanting window first.") end
+end
+
 function app:ignore(lead)
   if lead then
     self.leads:ignore(lead.sender)
@@ -185,6 +266,7 @@ function app:start()
     return recipe ~= nil and recipe.slot ~= nil
   end)
   self.sessionStart = self.now()
+  self.adverts = ns.AdvertService.new(self.enchanting.index, self.db.settings)
   self.bus:on("TradeCompleted", function(trade) self.orders:applyTrade(trade, self.now()) end)
   self.bus:on("TradeRecorded", function(tx, order) self:onTradeRecorded(tx, order) end)
   ns.Live:init(self)
@@ -283,6 +365,41 @@ local function command(input)
   elseif word == "autoinvite" then
     app.db.settings.autoInvite = not app.db.settings.autoInvite
     WoW.print("Inviting people with an open request who whisper \"inv\": " .. (app.db.settings.autoInvite and "on" or "off") .. ".")
+  elseif word == "ad" or word == "advert" then
+    local sub, value = rest:match("^(%S*)%s*(.-)$")
+    sub = (sub or ""):lower()
+    if ns.AdvertService.PROFILES[sub] then
+      app.db.settings.adProfile = sub
+      WoW.print("Advert (" .. sub .. "): " .. (app:advert() or "nothing to list"))
+    elseif sub == "post" then
+      app:postAdvert()
+    elseif sub == "opening" or sub == "closing" then
+      app.db.settings[sub == "opening" and "adOpening" or "adClosing"] = value ~= "" and value or nil
+      WoW.print("Advert " .. sub .. (value ~= "" and " saved." or " back to the default."))
+    elseif sub == "channel" then
+      app.db.settings.adChannel = value ~= "" and value or nil
+      WoW.print("Adverts go to " .. (app.db.settings.adChannel or "Trade") .. ".")
+    elseif sub ~= "" then
+      WoW.print("/cm ad demand | rare | best | pinned | post | opening <text> | closing <text> | channel <name>")
+    else
+      ns.Live:show()
+      ns.Live:setTab("advert")
+    end
+  elseif word == "pin" then
+    local recipe = app:findEnchant(rest)
+    if not recipe then return WoW.print("No enchant matches \"" .. rest .. "\".") end
+    app.db.settings.pinned = app.db.settings.pinned or {}
+    local pinned = not app.db.settings.pinned[recipe.id]
+    app.db.settings.pinned[recipe.id] = pinned or nil
+    WoW.print(recipe.name .. (pinned and " is pinned: it's always in your advert." or " is no longer pinned."))
+    ns.Live:refresh()
+  elseif word == "link" then
+    local recipe = app:findEnchant(rest)
+    if not recipe then return WoW.print("No enchant matches \"" .. rest .. "\".") end
+    local link = WoW.recipeLink(recipe.id)
+    if link then WoW.insertIntoChat(link) else WoW.print("No link for " .. recipe.name .. ".") end
+  elseif word == "book" then
+    app:linkBook()
   elseif word == "orders" then
     ns.Live:show()
     ns.Live:setTab("orders")
@@ -297,6 +414,9 @@ local function command(input)
     WoW.print("/cm known — only show requests you can do")
     WoW.print("/cm sound — sound on or off")
     WoW.print("/cm orders — open orders; /cm ledger — what you've earned")
+    WoW.print("/cm ad [demand | rare | best | pinned | post] — your advert; /cm ad opening|closing|channel <text>")
+    WoW.print("/cm pin <enchant> — always include it in adverts")
+    WoW.print("/cm link <enchant> — link it in chat; /cm book — link your enchanting book")
     WoW.print("/cm mats <text> — the materials whisper (%s becomes the list)")
     WoW.print("/cm thanks on | off | <text> — a thank-you whisper when someone pays")
     WoW.print("/cm autoinvite — invite people with an open request who whisper \"inv\"")

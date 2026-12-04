@@ -18,6 +18,7 @@ Services\LeadService.lua
 Services\MarketService.lua
 Services\OrderService.lua
 Services\TradeService.lua
+Services\AdvertService.lua
 Adapters\WoW.lua
 UI\Live.lua
 UI\TradeBar.lua

@@ -34,7 +34,9 @@ local function fakeClient()
   G.UnitFactionGroup = function() return "Horde" end
   G.IsInInstance = function() return G.instance end
   G.IsShiftKeyDown = function() return false end
-  G.C_Timer = { NewTicker = function() end }
+  calls.later = {}
+  G.C_Timer = { NewTicker = function() end, After = function(_, fn) table.insert(calls.later, fn) end }
+  G.runLater = function() local fns = calls.later calls.later = {} for _, fn in ipairs(fns) do fn() end end
   G.C_ChatInfo = { SendChatMessage = function(msg, kind, _, target) table.insert(calls.whispers, { target, msg, kind }) end }
   G.C_PartyInfo = { InviteUnit = function(name) table.insert(calls.invites, name) end }
   G.PlaySound = function() calls.sounds = calls.sounds + 1 end
@@ -46,7 +48,18 @@ local function fakeClient()
     GetBaseProfessionInfo = function() return { professionID = 333 } end,
     GetRecipeInfo = function(id) return { learned = id == 20034 or id == 13945 } end,
     CraftRecipe = function(id) table.insert(calls.crafted, id) end,
+    GetRecipeLink = function(id) return "|cffffd000|Henchant:" .. id .. "|h[Enchant " .. id .. "]|h|r" end,
+    GetTradeSkillListLink = function() return "|cffffd000|Htrade:Player-1:333|h[Enchanting]|h|r" end,
   }
+  G.GetChannelList = function() return 1, "General - Orgrimmar", false, 3, "Tradehub", false, 2, "Trade - City", false end
+  calls.chatBox = {}
+  -- While a typed command runs, the chat box is still open and is cleared right after: anything inserted
+  -- then is lost. That's modelled by G.typing.
+  G.ChatEdit_InsertLink = function(text)
+    if not G.typing then table.insert(calls.chatBox, text) end
+    return true
+  end
+  G.typed = function(command) G.typing = true G.SlashCmdList.COMMERCE(command) G.typing = false end
   G.ClickTargetTradeButton = function(slot) table.insert(calls.tradeClicks, slot) end
   G.TRADE_ENCHANT_SLOT = 7
   G.ERR_TRADE_COMPLETE = "Trade complete."
@@ -302,5 +315,54 @@ describe("in a fake client", function()
     eq(#a.app.leads:open(), 0, "and their lead stays with the order")
     fire("CHAT_MSG_CHANNEL", "also need 9 stam bracers", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
     eq(#a.app.leads:open(), 1, "a new ask shows again")
+  end)
+
+  it("posts the advert to Trade from the Advert tab, with pins first", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")       -- knows Crusader and Greater Stamina bracer (see GetRecipeInfo above)
+    G.SlashCmdList.COMMERCE("pin 7 stam bracer")
+    G.SlashCmdList.COMMERCE("ad best")
+    G.SlashCmdList.COMMERCE("ad")
+    eq(a.Live.tab, "advert")
+    a.Live.advert.post.scripts.OnClick(a.Live.advert.post)
+    eq(calls.whispers[1], { 2, "Enchanter LFW: +7 Stam Bracer, Crusader /w me!", "CHANNEL" })
+    truthy(a.app.db.settings.adPosted, "remembers when")
+    G.SlashCmdList.COMMERCE("ad channel LookingForGroup")
+    G.SlashCmdList.COMMERCE("ad post")
+    eq(#calls.whispers, 1, "not in that channel: nothing sent")
+  end)
+
+  it("links an enchant or the whole book into the chat box", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.typed("link crusader")
+    G.typed("book")
+    G.typed("link nothing like this")
+    G.runLater()
+    eq(calls.chatBox, { "|cffffd000|Henchant:20034|h[Enchant 20034]|h|r", "|cffffd000|Htrade:Player-1:333|h[Enchanting]|h|r" })
+  end)
+
+  it("doesn't link another profession's book, or post to a channel that's off", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 197 } end -- Tailoring open
+    G.typed("book")
+    G.runLater()
+    eq(calls.chatBox, {}, "no Tailoring link")
+    G.GetChannelList = function() return 2, "Trade - City", true end -- listed but inactive outside a city
+    G.SlashCmdList.COMMERCE("ad post")
+    eq(#calls.whispers, 0)
+    eq(a.app.db.settings.adPosted, nil)
+  end)
+
+  it("pins the version of an enchant this character knows", function()
+    local G, a, _, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN") -- knows Greater Stamina bracer (+7), not Superior (+9)
+    G.SlashCmdList.COMMERCE("pin stam bracer")
+    truthy(a.app.db.settings.pinned[13945], "the known +7 is pinned, not the unknown +9")
   end)
 end)

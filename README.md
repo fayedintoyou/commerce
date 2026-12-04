@@ -19,13 +19,20 @@ whisper them in one click. It also counts what your market asks for, even when y
 - **Trading**: a bar beside the trade window lists their enchants; a click casts one onto their item (keep
   Enchanting open). When the trade goes through, the enchant is marked done, their materials and gold are
   recorded, and the order completes once everything is done and paid. `/cm ledger` shows what you've earned.
+- **Adverts** (the Advert tab, or `/cm ad`): an advert of your known enchants that fills one Trade message.
+  Pick what goes in: `demand` (asked for most this week), `rare` (fewest other enchanters advertise it),
+  `best` (highest level) or `pinned`. `/cm pin crusader` keeps an enchant in every advert. Change the words
+  around it with `/cm ad opening <text>` and `/cm ad closing <text>`. **Post to Trade** sends it; nothing
+  posts on its own.
+- **Links**: `/cm link 9 stam bracer` puts the enchant's link in your chat box; `/cm book` links your whole
+  enchanting book.
 - **Optional**: `/cm thanks on` whispers a thank-you when someone pays; `/cm autoinvite` invites anyone with
   an open request who whispers "inv". Both are off until you turn them on.
 
 It reads Trade, General and other channels, plus say, yell, whispers and guild chat. Adverts, recipe sales
 and unrelated chat are left out. Nothing is sent without your click unless you turn on an optional feature.
 
-Recipe links, adverts and a market window are next: see [docs/design.md](docs/design.md).
+A market window, prices and profit are next: see [docs/design.md](docs/design.md).
 
 ## Install
 

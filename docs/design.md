@@ -69,6 +69,15 @@ Demand, seller activity and confirmed sales are counted separately. Demand is pe
 hours watched, so a day spent raiding doesn't look like a quiet market. Hourly buckets keep 30 days, daily
 buckets 180. `/cm market` reports it now; the Market window comes in 0.4.
 
+## Adverts
+
+Each known enchant gets a short label ("+9 Stam Bracer", "Crusader"; a name only one slot has drops the
+slot, unless it's a plain word like "Speed"). The label list is filled greedily by the profile's score
+between the player's opening and closing text, so the message is as full as 255 characters allows. The
+proposal's knapsack solver isn't needed: labels are short and similar in length, so greedy filling lands
+within a few characters of the limit. Competition is counted from enchanters' adverts the parser already
+sees (distinct enchanters per enchant, 7 days).
+
 ## Storage
 
 `CommerceDB` is account-wide, with a schema version and numbered migrations. It's split into markets (one per
@@ -95,7 +104,7 @@ runs the whole addon against a fake client.
 |---|---|
 | **0.1 Foundation** *(built)* | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
 | **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.5). |
-| **0.3 Adverts and links** | Link recipes or the whole enchanting book to chat. An advert builder that fits the 255-character limit, with profiles (high demand, high margin, rare, favourites, guild). The player always presses send. |
+| **0.3 Adverts and links** *(built)* | Link an enchant (`/cm link`) or the whole book (`/cm book`). An advert builder that fills one 255-character message, with profiles: demand (asked for most in 7 days), rare (fewest other enchanters advertising it), best (highest level), pinned (`/cm pin`). Pinned enchants always go first. The Advert tab shows it and posts it on a click. High margin waits for prices (0.5). |
 | **0.4 Market window** | Demand by enchant, unknown-recipe demand, seller activity, coverage. |
 | **0.5 Business** | Prices (Auctionator's public API, manual overrides), quotes, ledger, profit, customer history. |
 | **0.6 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages. |

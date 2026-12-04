@@ -105,9 +105,9 @@ function Live:build()
   close:SetScript("OnClick", function() self:hide() end)
 
   self.tabs = {}
-  for i, tab in ipairs({ { "leads", "Leads" }, { "orders", "Orders" } }) do
-    local t = button(f, 70)
-    t:SetPoint("TOPLEFT", 8 + (i - 1) * 74, -24)
+  for i, tab in ipairs({ { "leads", "Leads" }, { "orders", "Orders" }, { "advert", "Advert" } }) do
+    local t = button(f, 64)
+    t:SetPoint("TOPLEFT", 8 + (i - 1) * 67, -24)
     t:SetText(tab[2])
     t:SetScript("OnClick", function() self:setTab(tab[1]) end)
     self.tabs[tab[1]] = t
@@ -140,6 +140,8 @@ function Live:build()
     self.rows[i] = row
   end
 
+  self:buildAdvert(f)
+
   self.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
   self.empty:SetPoint("CENTER", 0, -10)
 
@@ -153,6 +155,56 @@ function Live:build()
     if self.sinceRefresh > 1 then self:refresh() end
   end)
   self.frame = f
+end
+
+-- The Advert tab: the profile, the message as it will be posted, and a Post button.
+function Live:buildAdvert(f)
+  local p = CreateFrame("Frame", nil, f)
+  p:SetPoint("TOPLEFT", 8, -50)
+  p:SetPoint("BOTTOMRIGHT", -8, 8)
+  local prev = button(p, 24)
+  prev:SetPoint("TOPLEFT", 0, 0)
+  prev:SetText("<")
+  prev:SetScript("OnClick", function() self.app:cycleAdvertProfile(-1) end)
+  local nextButton = button(p, 24)
+  nextButton:SetPoint("TOPRIGHT", 0, 0)
+  nextButton:SetText(">")
+  nextButton:SetScript("OnClick", function() self.app:cycleAdvertProfile(1) end)
+  p.profile = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  p.profile:SetPoint("TOP", 0, -5)
+  p.text = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  p.text:SetPoint("TOPLEFT", 2, -30)
+  p.text:SetWidth(WIDTH - 24)
+  p.text:SetJustifyH("LEFT")
+  p.text:SetWordWrap(true)
+  p.info = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.info:SetPoint("BOTTOMLEFT", 2, 30)
+  p.info:SetWidth(WIDTH - 24)
+  p.info:SetJustifyH("LEFT")
+  p.post = button(p, 120)
+  p.post:SetPoint("BOTTOMLEFT", 0, 0)
+  p.post:SetScript("OnClick", function() self.app:postAdvert() end)
+  local link = button(p, 120)
+  link:SetPoint("LEFT", p.post, "RIGHT", 4, 0)
+  link:SetText("Link book")
+  link.tip = "Puts a link to your enchanting book in the chat box (Enchanting must be open)."
+  link:SetScript("OnClick", function() self.app:linkBook() end)
+  self.advert = p
+end
+
+function Live:fillAdvert(now)
+  local app, p = self.app, self.advert
+  local profile = app.db.settings.adProfile or "demand"
+  local message, ids, left, reason = app:advert()
+  p.profile:SetText(profile .. GREY .. ": " .. ns.AdvertService.PROFILES[profile] .. "|r")
+  p.text:SetText(message or (GREY .. (app.ADVERT_REASONS[reason] or "") .. "|r"))
+  local channel = app.db.settings.adChannel or "Trade"
+  p.post:SetText(#channel <= 8 and ("Post to " .. channel) or "Post")
+  p.post.tip = "Posts the advert above to " .. channel .. ". Commerce never posts on its own."
+  p.post:SetEnabled(message ~= nil)
+  local last = app.db.settings.adPosted
+  p.info:SetText(string.format("%d/%d characters · %d listed, %d left out%s", message and #message or 0,
+    Util.MAX_MESSAGE, #ids, #left, last and (" · posted " .. Util.ago(now - last)) or ""))
 end
 
 function Live:init(app)
@@ -239,8 +291,13 @@ function Live:refresh()
   self.summary:SetText("session " .. Util.money(app.orders:earnedSince(app.sessionStart)))
   self.tabs.leads:SetText("Leads " .. #leads)
   self.tabs.orders:SetText("Orders " .. #orders)
-  self.tabs.leads:SetEnabled(self.tab ~= "leads")
-  self.tabs.orders:SetEnabled(self.tab ~= "orders")
+  for name, tab in pairs(self.tabs) do tab:SetEnabled(self.tab ~= name) end
+  self.advert:SetShown(self.tab == "advert")
+  if self.tab == "advert" then
+    for _, row in ipairs(self.rows) do row:Hide() end
+    self.empty:Hide()
+    return self:fillAdvert(now)
+  end
   local list = self.tab == "orders" and orders or leads
   for i, row in ipairs(self.rows) do
     local item = list[i]
