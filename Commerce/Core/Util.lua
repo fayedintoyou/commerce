@@ -42,7 +42,10 @@ function Util.fit(message, limit)
   limit = limit or Util.MAX_MESSAGE
   if #message <= limit then return message end
   local head = message:sub(1, limit - 3)
-  local cut = head:match("^(.*),") or head:match("^(.*%S)%s") or head
+  -- A comma only if it keeps most of the message; else the last space.
+  local atComma = head:match("^(.*),")
+  if atComma and #atComma < #head * 0.75 then atComma = nil end
+  local cut = atComma or head:match("^(.*%S)%s") or head
   return (cut:gsub("[,%s]+$", "")) .. "..."
 end
 

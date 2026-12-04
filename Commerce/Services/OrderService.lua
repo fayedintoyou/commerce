@@ -44,16 +44,27 @@ function OrderService:create(customer, recipeIds, materials, now, leadId)
 end
 
 --- An order from a lead: the enchants it settled on (its first choice where unsure).
+--- If they already have an open order, the lead's enchants not yet in it are added to it.
 function OrderService:fromLead(lead, now)
-  local existing = self:openFor(lead.sender)
-  if existing then return existing end
   local ids = {}
   for _, r in ipairs(lead.requests) do
     local id = r.recipeId or (r.candidates and r.candidates[1])
     if id then table.insert(ids, id) end
   end
   local materials = lead.materials == "enchanter" and "enchanter" or "customer"
-  return self:create(lead.sender, ids, materials, now, lead.id)
+  local existing = self:openFor(lead.sender)
+  if not existing then return self:create(lead.sender, ids, materials, now, lead.id) end
+  local have = {}
+  for _, line in ipairs(existing.lines) do have[line.recipeId] = true end
+  for _, id in ipairs(ids) do
+    if not have[id] then
+      have[id] = true
+      table.insert(existing.lines, { recipeId = id, materials = materials, done = false })
+    end
+  end
+  existing.updated = now
+  self.bus:emit("OrdersChanged")
+  return existing
 end
 
 function OrderService:get(id)
