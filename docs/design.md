@@ -78,6 +78,39 @@ proposal's knapsack solver isn't needed: labels are short and similar in length,
 within a few characters of the limit. Competition is counted from enchanters' adverts the parser already
 sees (distinct enchanters per enchant, 7 days).
 
+## Crafting market (absorbed from KorwinEconomy)
+
+Commerce takes over what Faye used KorwinEconomy for, so only one addon is needed. KorwinEconomy is MIT
+(copyright handmade0octopus); where a piece is ported rather than rewritten, its file keeps that notice. It's
+rebuilt in Commerce's layers: pure services with tests, game calls only in the adapter.
+
+| KorwinEconomy feature | In Commerce |
+|---|---|
+| Profession window block: profit if sold to a vendor or at auction, "buy below" per reagent, hover breakdown | **Take.** Adds median price, sales per day, profit per day, 7- and 30-day trend and cooldown state when market data is loaded. |
+| Recipes window: every known recipe ranked by profit (vendor / auction / best), click opens it | **Take**, ranked by profit per day when sale rates are known. |
+| Known recipes across professions ("read next" button, since the client only shows the open profession) | **Take**, generalising 0.1's enchanting sync to every profession. |
+| Vendor prices learned at merchants, with the reputation discount; Auctionator's recorded vendor prices | **Take.** |
+| ItemTree list-price estimates | **Drop**: an optional dependency, and the pack size isn't published, so estimates can be several times too high. |
+| Disenchant table, item tooltip value, recipes by disenchant value | **Take**, written from the published rates. Also a "disenchant or sell" verdict for bag items. |
+| Auction tab: listings under a vendor's price, by reading Auctionator's saved price table | **Drop.** Measured on US PvE Horde (3 December 2026), every such flip together came to 44 silver, and reading `AUCTIONATOR_PRICE_DATABASE` breaks the "only `Auctionator.API.v1`" rule. Whole-market lists come from market data instead. |
+| Counting the listings the client already holds after a search | **Take** for the shopping list: how many are listed under a price you set. |
+| Minimap button, options panel, diagnostics log | **Take** in Commerce's own form. |
+
+New on top of it:
+
+- **Market data.** A companion script on the player's PC writes `CommerceMarket.lua` from Umbral Market's
+  free API (house prices, 90-day history, region sale rates, recipes). The addon reads it as an optional
+  file and works without it. It isn't a backend: nothing runs in the game but the addon. Shown prices carry
+  the "Data by Umbral Market" credit.
+- **Cooldowns.** When each character's cooldown crafts (transmutes, Mooncloth) are ready, read when the
+  profession window is open and kept per character.
+- **Transmute services.** Alchemy joins the registry with the service-worthy recipes and chat words
+  ("xmute", "transmute", "tm"). Its leads carry a fee verdict: the product's price minus materials is the
+  break-even fee, so a buyer sees whether a tip beats buying the product, and the alchemist whether it beats
+  selling it themselves.
+- **Ledger against prediction.** A craft's realised profit, from the 0.2 trade records and auction mail,
+  next to what the panel predicted.
+
 ## Storage
 
 `CommerceDB` is account-wide, with a schema version and numbered migrations. It's split into markets (one per
@@ -103,11 +136,13 @@ runs the whole addon against a fake client.
 | Release | Scope |
 |---|---|
 | **0.1 Foundation** *(built)* | Catalog, parser, known-recipe sync, leads, live feed (Invite / Whisper / Dismiss / Ignore), alerts with the feed closed, availability modes, passive demand and coverage, `/cm market`. |
-| **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.5). |
+| **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.7). |
 | **0.3 Adverts and links** *(built)* | Link an enchant (`/cm link`) or the whole book (`/cm book`). An advert builder that fills one 255-character message, with profiles: demand (asked for most in 7 days), rare (fewest other enchanters advertising it), best (highest level), pinned (`/cm pin`). Pinned enchants always go first. The Advert tab shows it and posts it on a click. High margin waits for prices (0.5). |
 | **0.4 Market window** *(built)* | `/cm market` or the Market button: a day, week or month of asks per enchant, per watched hour, how many enchanters advertise it, known or where it's learned; filters for what you know and what to learn; customers, unnamed asks and adverts seen. |
-| **0.5 Business** | Prices (Auctionator's public API, manual overrides), quotes, ledger, profit, customer history. |
-| **0.6 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages. |
+| **0.5 Craft prices** | The KorwinEconomy pieces: price layer (Auctionator's public API, learned vendor prices, manual overrides), profession window block, recipes window, every profession's known recipes, disenchant table and tooltip, minimap button. High-margin adverts. |
+| **0.6 Market data and cooldowns** | Companion script and `CommerceMarket.lua`, median and sale rate and trend in the panel, profit per day, cooldowns per character, alchemy transmute leads with the fee verdict. |
+| **0.7 Business** | Quotes, tips told apart from payment, ledger against prediction, profit, customer history. |
+| **0.8 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages, a shopping list. |
 | **1.0** | Polished UI, settings panel, docs, performance, stable data. |
 
 ## Rules that hold throughout
