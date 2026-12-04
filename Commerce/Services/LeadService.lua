@@ -7,7 +7,8 @@ local LeadService = {}
 LeadService.__index = LeadService
 ns.LeadService = LeadService
 
--- new -> contacted -> invited -> accepted (an order begins) | dismissed | expired
+-- new -> contacted -> invited -> accepted (an order begins) | dismissed | expired.
+-- Repeats from someone accepted or dismissed refresh their lead quietly instead of starting a new one.
 LeadService.OPEN = { new = true, contacted = true, invited = true }
 
 --- @param market the market's saved table (Database.market)
@@ -36,7 +37,7 @@ end
 function LeadService:findOpen(sender, now)
   for _, lead in pairs(self.market.leads) do
     if lead.sender == sender and now - lead.lastSeen <= self.settings.dedupeWindow
-      and (LeadService.OPEN[lead.status] or lead.status == "dismissed") then
+      and (LeadService.OPEN[lead.status] or lead.status == "dismissed" or lead.status == "accepted") then
       return lead
     end
   end

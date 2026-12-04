@@ -29,7 +29,6 @@ local function fakeClient()
   G.GameTooltip_Hide = function() end
   G.time = function() return G.clock end
   G.clock = 1000000
-  G.UnitName = function() return "Faye" end
   G.GetRealmName = function() return "Lava Lash" end
   G.UnitFactionGroup = function() return "Horde" end
   G.IsInInstance = function() return G.instance end
@@ -41,10 +40,33 @@ local function fakeClient()
   G.SOUNDKIT = { TELL_MESSAGE = 3081 }
   G.print = function(msg) table.insert(calls.prints, msg) end
   G.SlashCmdList = {}
+  calls.crafted, calls.tradeClicks = {}, {}
   G.C_TradeSkillUI = {
     GetBaseProfessionInfo = function() return { professionID = 333 } end,
     GetRecipeInfo = function(id) return { learned = id == 20034 or id == 13945 } end,
+    CraftRecipe = function(id) table.insert(calls.crafted, id) end,
   }
+  G.ClickTargetTradeButton = function(slot) table.insert(calls.tradeClicks, slot) end
+  G.TRADE_ENCHANT_SLOT = 7
+  G.ERR_TRADE_COMPLETE = "Trade complete."
+  G.date = os.date
+  -- The trade window: what the other side has put up.
+  G.tradeWindow = { partner = nil, theirMoney = 0, theirItems = {} }
+  G.UnitName = function(unit)
+    if unit == "NPC" then return G.tradeWindow.partner end
+    return "Faye"
+  end
+  G.GetTargetTradeMoney = function() return G.tradeWindow.theirMoney end
+  G.GetPlayerTradeMoney = function() return 0 end
+  G.GetTradeTargetItemLink = function(slot)
+    local item = G.tradeWindow.theirItems[slot]
+    return item and ("|cffffffff|Hitem:" .. item[1] .. "::::|h[x]|h|r")
+  end
+  G.GetTradeTargetItemInfo = function(slot)
+    local item = G.tradeWindow.theirItems[slot]
+    return "x", 0, item and item[2]
+  end
+  G.GetTradePlayerItemLink = function() return nil end
 
   local addonNs = {}
   for line in io.lines("Commerce/Commerce.toc") do
@@ -65,7 +87,7 @@ describe("in a fake client", function()
     local G, a, calls, fire = fakeClient()
     fire("ADDON_LOADED", "Commerce")
     fire("PLAYER_LOGIN")
-    eq(G.CommerceDB.schema, 1, "saved data made")
+    eq(G.CommerceDB.schema, 2, "saved data made")
     truthy(a.app.character.known[20034], "Crusader read as known")
 
     fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "2. Trade - City", "", "", 0, 2, "Trade")
@@ -77,9 +99,10 @@ describe("in a fake client", function()
     G.SlashCmdList.COMMERCE("") -- open the feed
     local live = a.Live
     truthy(live:isShown(), "feed shown")
-    live.rows[1].whisper.scripts.OnClick(live.rows[1].whisper)
+    local buttons = live.rows[1].buttons -- Invite, Whisper, Order, Dismiss
+    buttons[2].scripts.OnClick(buttons[2])
     eq(calls.whispers[1], { "Grimwalker-LavaLash", "Hi! I can do Weapon - Crusader. Want an invite?", "WHISPER" })
-    live.rows[1].invite.scripts.OnClick(live.rows[1].invite)
+    buttons[1].scripts.OnClick(buttons[1])
     eq(calls.invites[1], "Grimwalker-LavaLash")
     eq(a.app.leads:open()[1].status, "invited")
   end)
@@ -128,5 +151,71 @@ describe("in a fake client", function()
       G.SlashCmdList.COMMERCE(c)
     end
     truthy(#calls.prints > 10, "printed")
+  end)
+
+  it("runs an order through a trade: auto order, enchant bar, payment, thanks", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.SlashCmdList.COMMERCE("thanks on")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker", "", "", "", "", 0, 2, "Trade")
+
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    local order = a.app.orders:openFor("Grimwalker")
+    truthy(order, "trading someone who asked starts their order")
+    eq(a.app.leads:open()[1], nil, "their lead became the order")
+
+    G.tradeWindow.theirItems = { { 14344, 4 }, { 12811, 2 } }
+    fire("TRADE_TARGET_ITEM_CHANGED", 1)
+    local bar = a.TradeBar
+    truthy(bar.frame.shown, "trade bar shown")
+    bar.buttons[1].scripts.OnClick(bar.buttons[1])
+    eq(calls.crafted, { 20034 }, "cast Crusader")
+    eq(calls.tradeClicks, { 7 }, "onto the will-not-be-traded slot")
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", 20034)
+
+    G.tradeWindow.theirMoney = 70000
+    fire("TRADE_MONEY_CHANGED")
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    G.tradeWindow = { partner = nil, theirMoney = 0, theirItems = {} } -- the window empties as it closes
+    fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+    fire("TRADE_CLOSED")
+    fire("TRADE_CLOSED") -- the game sends it twice
+
+    eq(order.status, "completed")
+    eq(order.paidCopper, 70000)
+    eq(#a.app.marketData.transactions, 1)
+    eq(calls.whispers[#calls.whispers], { "Grimwalker", "Thanks, enjoy your enchants!", "WHISPER" })
+    truthy(not bar.frame.shown, "trade bar hidden")
+    G.SlashCmdList.COMMERCE("ledger")
+  end)
+
+  it("whispers the materials still owed from the Orders tab", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker", "", "", "", "", 0, 2, "Trade")
+    G.SlashCmdList.COMMERCE("")
+    local buttons = a.Live.rows[1].buttons
+    buttons[3].scripts.OnClick(buttons[3]) -- Order
+    eq(a.Live.tab, "orders")
+    buttons = a.Live.rows[1].buttons      -- now Invite, Mats, Done, Cancel
+    buttons[2].scripts.OnClick(buttons[2])
+    eq(calls.whispers[1], { "Grimwalker", "For your enchants please bring: 2 Righteous Orb, 4 Large Brilliant Shard.", "WHISPER" })
+  end)
+
+  it("invites on \"inv\" only when turned on, and only people with a request", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader", "Grimwalker", "", "", "", "", 0, 2, "Trade")
+    fire("CHAT_MSG_WHISPER", "inv pls", "Grimwalker")
+    eq(#calls.invites, 0, "off by default")
+    G.SlashCmdList.COMMERCE("autoinvite")
+    fire("CHAT_MSG_WHISPER", "inv", "Stranger")
+    eq(#calls.invites, 0, "not strangers")
+    fire("CHAT_MSG_WHISPER", "inv pls!", "Grimwalker")
+    eq(calls.invites, { "Grimwalker" })
   end)
 end)

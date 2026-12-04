@@ -16,6 +16,9 @@ Services\RecipeIndex.lua
 Services\ChatParser.lua
 Services\LeadService.lua
 Services\MarketService.lua
+Services\OrderService.lua
+Services\TradeService.lua
 Adapters\WoW.lua
 UI\Live.lua
+UI\TradeBar.lua
 Bootstrap.lua
