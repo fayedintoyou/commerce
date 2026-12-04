@@ -137,3 +137,43 @@ describe("saved data", function()
     eq(db.markets["X-Horde"].transactions, {})
   end)
 end)
+
+describe("a trade's contents", function()
+  local function money(n) return { theirMoney = n, myMoney = 0, theirItems = {}, myItems = {} } end
+
+  it("don't count gold they took back before accepting", function()
+    local orders, trade, market = setup()
+    trade:open("Grimwalker", 0)
+    trade:update(money(700000))
+    trade:accept(0, 1, money(700000))  -- they accepted with 70g up
+    trade:update(money(0))             -- then took it back...
+    trade:accept(0, 0, money(0))       -- ...which resets both accepts
+    trade:accept(1, 1, money(0))
+    trade:closed(10)
+    eq(market.transactions[1].receivedCopper, 0)
+  end)
+
+  it("keep what was up when the window empties as the trade goes through", function()
+    local orders, trade, market = setup()
+    trade:open("Grimwalker", 0)
+    trade:update(money(500000))
+    trade:accept(1, 0, money(500000))
+    trade:update(money(0))             -- their accept finished it; the window emptied
+    trade:completed(10)
+    eq(market.transactions[1].receivedCopper, 500000)
+  end)
+
+  it("treat only plain gold soon after a finished order as a tip", function()
+    local orders, trade, market = setup()
+    local order = orders:create("Grimwalker", { CRUSADER }, "enchanter", 0)
+    trade:open("Grimwalker", 10)
+    trade:spellCast(CRUSADER)
+    trade:accept(1, 1, money(70000))
+    trade:completed(20)
+    trade:open("Grimwalker", 60) -- handing back their leftover shard
+    trade:accept(1, 1, { theirMoney = 0, myMoney = 0, theirItems = {}, myItems = { [SHARD] = 1 } })
+    trade:completed(70)
+    eq(market.transactions[2].tip, false)
+    eq(order.tipCopper, nil)
+  end)
+end)

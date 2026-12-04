@@ -18,25 +18,33 @@ function TradeService:open(partner, now)
 end
 
 --- The window changed: { theirMoney=, myMoney=, theirItems={[itemId]=count}, myItems={...} }.
---- The window empties as a trade goes through, so an empty snapshot never replaces a full one.
 local function hasAnything(s)
   return (s.theirMoney or 0) > 0 or (s.myMoney or 0) > 0 or next(s.theirItems or {}) ~= nil or next(s.myItems or {}) ~= nil
 end
 
+--- The window changed. When it empties while someone has accepted, that may be the trade going through (the
+--- window clears as it completes) or a change that's about to reset the accepts; hold it until we know.
 function TradeService:update(snapshot)
-  if not self.current or not snapshot then return end
-  self.current.latest = snapshot
-  if hasAnything(snapshot) then self.current.snapshot = snapshot end
+  local c = self.current
+  if not c or not snapshot then return end
+  if hasAnything(snapshot) or not c.someoneAccepted then
+    c.snapshot = snapshot
+  end
 end
 
---- Both sides' accept state (the game sends 0/1 for each). A change after both accepted resets it.
+local function isYes(v) return v == 1 or v == true end
+
+--- Both sides' accept state. Any change to the window resets both to 0, so the snapshot sent with that
+--- reset is what's really up, empty or not.
 function TradeService:accept(mine, theirs, snapshot)
-  if not self.current then return end
-  self:update(snapshot)
-  if (mine == 1 or mine == true) and (theirs == 1 or theirs == true) then
-    self.current.final = self.current.snapshot
+  local c = self.current
+  if not c then return end
+  c.someoneAccepted = isYes(mine) or isYes(theirs)
+  if snapshot and (not c.someoneAccepted or hasAnything(snapshot)) then c.snapshot = snapshot end
+  if isYes(mine) and isYes(theirs) then
+    c.final = c.snapshot
   else
-    self.current.final = nil
+    c.final = nil
   end
 end
 

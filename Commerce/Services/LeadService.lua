@@ -34,13 +34,19 @@ local function mergeRequests(into, from)
   return added
 end
 
+--- The person's lead within the repeat window: an open one first, else the newest accepted or dismissed one.
 function LeadService:findOpen(sender, now)
+  local best
   for _, lead in pairs(self.market.leads) do
     if lead.sender == sender and now - lead.lastSeen <= self.settings.dedupeWindow
       and (LeadService.OPEN[lead.status] or lead.status == "dismissed" or lead.status == "accepted") then
-      return lead
+      local better = not best
+        or (LeadService.OPEN[lead.status] and not LeadService.OPEN[best.status])
+        or ((LeadService.OPEN[lead.status] ~= nil) == (LeadService.OPEN[best.status] ~= nil) and lead.id > best.id)
+      if better then best = lead end
     end
   end
+  return best
 end
 
 --- Is this observation worth showing as a lead?
@@ -60,6 +66,18 @@ end
 function LeadService:observe(sender, channel, message, obs, now)
   if self.ignored[sender] or not self:wants(obs) then return nil end
   local lead = self:findOpen(sender, now)
+  if lead and lead.status == "accepted" then
+    -- They have an order. Repeating what's in it stays quiet; a new ask is a new lead with only that.
+    local fresh = {}
+    local key = function(r) return r.recipeId or (r.stem .. ":" .. tostring(r.slot)) end
+    local had = {}
+    for _, r in ipairs(lead.requests) do had[key(r)] = true end
+    for _, r in ipairs(obs.requests) do if not had[key(r)] then table.insert(fresh, r) end end
+    lead.lastSeen = now
+    if #fresh == 0 then return lead, false end
+    obs = { requests = fresh, materials = obs.materials, offerCopper = obs.offerCopper, tip = obs.tip }
+    lead = nil
+  end
   if lead then
     local added = mergeRequests(lead.requests, obs.requests)
     lead.lastSeen, lead.count, lead.message = now, lead.count + 1, message
@@ -67,10 +85,9 @@ function LeadService:observe(sender, channel, message, obs, now)
     lead.offerCopper = obs.offerCopper or lead.offerCopper
     lead.tip = lead.tip or obs.tip
     if #lead.requests > 0 then lead.unresolved = nil end
-    local quiet = lead.status == "dismissed" or lead.status == "accepted"
-    if not quiet then self.bus:emit("LeadUpdated", lead) end
-    -- Someone dismissed, or with an order already, who now asks for something new comes back.
-    if quiet and added then
+    if lead.status ~= "dismissed" then self.bus:emit("LeadUpdated", lead) end
+    -- Someone dismissed who now asks for something new comes back.
+    if lead.status == "dismissed" and added then
       lead.status = "new"
       return lead, true
     end

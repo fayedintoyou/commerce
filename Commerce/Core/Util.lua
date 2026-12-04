@@ -37,11 +37,13 @@ end
 -- A chat message's limit.
 Util.MAX_MESSAGE = 255
 
---- Shortens a message to fit one chat line, ending it with "…" when cut.
+--- Shortens a message to fit one chat line, cutting at a comma or else a space, and ending it with "...".
 function Util.fit(message, limit)
   limit = limit or Util.MAX_MESSAGE
   if #message <= limit then return message end
-  return message:sub(1, limit - 3):gsub("[,%s]+[^,]*$", "") .. "..."
+  local head = message:sub(1, limit - 3)
+  local cut = head:match("^(.*),") or head:match("^(.*%S)%s") or head
+  return (cut:gsub("[,%s]+$", "")) .. "..."
 end
 
 -- WoW's fonts lack "✓"; the ready-check tick is a texture that sits in text.

@@ -171,7 +171,10 @@ end
 
 function OrderService:applyTrade(trade, now)
   local order = self:openFor(trade.partner)
-  local tipFor = not order and self:recentlyFinished(trade.partner, now) or nil
+  -- Only plain gold from them counts as a tip: no items either way, no enchant, nothing paid back.
+  local plainGold = (trade.theirMoney or 0) > 0 and (trade.myMoney or 0) == 0 and next(trade.theirItems or {}) == nil
+    and next(trade.myItems or {}) == nil and #(trade.enchants or {}) == 0
+  local tipFor = not order and plainGold and self:recentlyFinished(trade.partner, now) or nil
   local isBusiness = order ~= nil or tipFor ~= nil or #(trade.enchants or {}) > 0
   self.market.nextTransaction = (self.market.nextTransaction or #self.market.transactions) + 1
   local tx = {
