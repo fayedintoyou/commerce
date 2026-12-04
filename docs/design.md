@@ -31,8 +31,8 @@ Observations, leads, orders and transactions are separate facts. One is never in
 | Observation | One parsed chat line: who, where, when, kind, enchants, parser version. Kept 14 days. |
 | Demand episode | One person asking for one set of enchants; repeats within the window count once. |
 | Lead | One person currently asking. The feed shows these. |
-| Order | Accepted work: one line per enchant, who brings its materials, materials received, paid so far. Quotes come in 0.5. |
-| Customer | Name, first and last seen, orders, net spent. |
+| Order | Accepted work: one line per enchant, who brings its materials and the fee it was quoted at, materials received, paid so far, tips. |
+| Customer | Name, first and last seen, orders, net spent, tips, the player's note. |
 | Transaction | One finished trade: money and items each way, enchants cast in it, `observed` until the player confirms. |
 
 Lead: `new → contacted → invited → (accepted → order) | dismissed | expired`. A person dismissed who asks
@@ -118,3 +118,13 @@ runs the whole addon against a fake client.
 - Auctionator only through `Auctionator.API.v1`; its code isn't read or copied.
 - Umbral Market prices, if ever shown, carry the visible "Data by Umbral Market" credit.
 - No shared libraries with muster or anvil until real duplication earns one.
+
+## Fees, quotes and tips
+
+The player sets a fee per enchant (`/cm fee`). A new order line copies the fee in force, so changing a fee
+never rewrites an order already agreed. An order's quote is its fees plus, for lines where the enchanter
+brings the materials, what those cost. That cost comes from `app:materialsCost(recipeId)`, which is unknown
+(nil) until the crafting-market price layer supplies it. A quote with any unknown part is unknown. Money
+paid in trades counts against the quote first; whatever goes beyond it is a tip, recorded on the trade, the
+order and the customer. With no quote, a payment is just a payment. A plain-gold trade within 30 minutes of
+an order finishing is a tip on it.

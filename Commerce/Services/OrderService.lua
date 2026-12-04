@@ -11,8 +11,39 @@ ns.OrderService = OrderService
 OrderService.OPEN = { accepted = true }
 
 --- @param market the market's saved table; @param index a RecipeIndex; @param bus an EventBus
-function OrderService.new(market, index, bus)
-  return setmetatable({ market = market, index = index, bus = bus }, OrderService)
+--- @param settings db.settings, for the player's fees (settings.fees[recipeId] = copper)
+--- @param materialsCost function(recipeId) -> copper or nil: what the enchanter's own materials cost.
+---   Nil means unknown; it stays unknown until there's a price layer.
+function OrderService.new(market, index, bus, settings, materialsCost)
+  return setmetatable({ market = market, index = index, bus = bus, settings = settings or {},
+    materialsCost = materialsCost or function() return nil end }, OrderService)
+end
+
+--- The player's fee for an enchant, or nil if they haven't set one.
+function OrderService:feeFor(recipeId)
+  return self.settings.fees and self.settings.fees[recipeId] or nil
+end
+
+-- A line keeps the fee it was quoted at: changing a fee later doesn't change existing orders.
+local function newLine(self, recipeId, materials)
+  return { recipeId = recipeId, materials = materials or "customer", done = false, feeCopper = self:feeFor(recipeId) }
+end
+
+--- What the order costs the customer: fees, plus materials for the lines the enchanter supplies.
+--- @return { fees=, materials=, total= } with each nil when unknown (a line with no fee, or materials
+---   with no price), and `missingFees` = number of lines without a fee.
+function OrderService:quote(order)
+  local fees, materials, missing = 0, 0, 0
+  for _, line in ipairs(order.lines) do
+    if line.feeCopper then fees = fees + line.feeCopper else missing = missing + 1 end
+    if line.materials == "enchanter" and materials then
+      local cost = self.materialsCost(line.recipeId)
+      materials = cost and (materials + cost) or nil
+    end
+  end
+  fees = missing == 0 and fees or nil
+  return { fees = fees, materials = materials, total = fees and materials and (fees + materials) or nil,
+    missingFees = missing }
 end
 
 local function touchCustomer(self, name, now)
@@ -34,7 +65,7 @@ function OrderService:create(customer, recipeIds, materials, now, leadId)
     lines = {}, received = {}, paidCopper = 0, trades = {},
   }
   for _, recipeId in ipairs(recipeIds) do
-    table.insert(order.lines, { recipeId = recipeId, materials = materials or "customer", done = false })
+    table.insert(order.lines, newLine(self, recipeId, materials))
   end
   self.market.orders[id] = order
   local c = touchCustomer(self, customer, now)
@@ -59,7 +90,7 @@ function OrderService:fromLead(lead, now)
   for _, id in ipairs(ids) do
     if not have[id] then
       have[id] = true
-      table.insert(existing.lines, { recipeId = id, materials = materials, done = false })
+      table.insert(existing.lines, newLine(self, id, materials))
     end
   end
   existing.updated = now
@@ -92,7 +123,7 @@ function OrderService:open()
 end
 
 function OrderService:addLine(order, recipeId, materials, now)
-  table.insert(order.lines, { recipeId = recipeId, materials = materials or "customer", done = false })
+  table.insert(order.lines, newLine(self, recipeId, materials))
   order.updated = now
   self.bus:emit("OrdersChanged")
 end
@@ -202,10 +233,25 @@ function OrderService:applyTrade(trade, now)
     customer.spentCopper = customer.spentCopper + tx.receivedCopper - tx.givenCopper
   end
 
+  local net = tx.receivedCopper - tx.givenCopper
+  -- What part of this payment is a tip: all of it after the order was finished, or whatever goes beyond
+  -- the quote (when the quote is known).
+  local tipCopper = 0
   if tipFor then
-    tipFor.tipCopper = (tipFor.tipCopper or 0) + tx.receivedCopper - tx.givenCopper
-    self.market.customers[trade.partner].tipCopper = self.market.customers[trade.partner].tipCopper
-      + tx.receivedCopper - tx.givenCopper
+    tipCopper = net
+  elseif order and net > 0 then
+    local quoted = self:quote(order).total
+    if quoted then
+      local due = math.max(0, quoted - order.paidCopper)
+      tipCopper = math.max(0, net - due)
+    end
+  end
+  tx.tipCopper = tipCopper
+  if tipCopper ~= 0 then
+    local target = tipFor or order
+    target.tipCopper = (target.tipCopper or 0) + tipCopper
+    local customer = self.market.customers[trade.partner]
+    customer.tipCopper = (customer.tipCopper or 0) + tipCopper
   end
   if order then
     for itemId, count in pairs(tx.itemsIn) do

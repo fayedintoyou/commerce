@@ -21,6 +21,12 @@ whisper them in one click. It also counts what your market asks for, even when y
 - **Trading**: a bar beside the trade window lists their enchants; a click casts one onto their item (keep
   Enchanting open). When the trade goes through, the enchant is marked done, their materials and gold are
   recorded, and the order completes once everything is done and paid. `/cm ledger` shows what you've earned.
+- **Fees and customers**: `/cm fee crusader 5g` sets your fee for an enchant (`/cm fees` lists them). Fees
+  appear in your whisper ("Crusader (5g)"), each order shows paid against its quote, and anything paid beyond
+  the quote is counted as a tip. An order keeps the fees it was quoted at. **Customers** (`/cm customers`)
+  lists everyone you've done business with: orders, spent, tips, last seen; hover for their orders,
+  `/cm note <name> <text>` to remember something about them. People who've ordered before show as regulars
+  in your leads.
 - **Adverts** (the Advert tab, or `/cm ad`): an advert of your known enchants that fills one Trade message.
   Pick what goes in: `demand` (asked for most this week), `rare` (fewest other enchanters advertise it),
   `best` (highest level) or `pinned`. `/cm pin crusader` keeps an enchant in every advert. Change the words

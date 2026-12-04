@@ -147,3 +147,12 @@ describe("fitting a long message", function()
     truthy(#fitted > 200 and #fitted <= 255, "kept most of it (" .. #fitted .. ")")
   end)
 end)
+
+describe("reading money", function()
+  it("takes gold, silver and copper the way players write them", function()
+    local m = ns.Util.parseMoney
+    eq(m("5g"), 50000) eq(m("1g 50s"), 15000) eq(m("1g50s"), 15000) eq(m("75s"), 7500)
+    eq(m("5"), 50000) eq(m("2.5"), 25000) eq(m("3g 2c"), 30002) eq(m("0"), 0)
+    eq(m("abc"), nil) eq(m("5x"), nil) eq(m(""), nil)
+  end)
+end)

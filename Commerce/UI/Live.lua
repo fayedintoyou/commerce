@@ -108,6 +108,10 @@ function Live:build()
   market:SetPoint("LEFT", title, "RIGHT", 8, 0)
   market.tip = "What people ask for, and what to learn next."
   market:SetScript("OnClick", function() ns.Market:toggle() end)
+  local customers = button(f, 76)
+  customers:SetText("Customers")
+  customers:SetPoint("LEFT", market, "RIGHT", 4, 0)
+  customers:SetScript("OnClick", function() ns.Customers:toggle() end)
 
   self.tabs = {}
   for i, tab in ipairs({ { "leads", "Leads" }, { "orders", "Orders" }, { "advert", "Advert" } }) do
@@ -249,7 +253,10 @@ function Live:fillLead(row, lead, now)
   local app = self.app
   local label = STATUS_LABEL[lead.status] or lead.status
   local repeats = lead.count > 1 and (GREY .. " ×" .. lead.count .. "|r") or ""
-  row.name:SetText(Util.shortName(lead.sender) .. repeats .. GREY .. "  " .. (lead.channel or "") .. "|r")
+  local customer = app.marketData.customers[lead.sender]
+  local regular = customer and customer.orders > 0
+    and (GOLD .. "  regular, " .. customer.orders .. (customer.orders == 1 and " order" or " orders") .. "|r") or ""
+  row.name:SetText(Util.shortName(lead.sender) .. repeats .. regular .. GREY .. "  " .. (lead.channel or "") .. "|r")
   row.when:SetText((label ~= "" and (GOLD .. label .. "|r  ") or "") .. Util.ago(now - lead.lastSeen))
   local extras = {}
   if lead.materials == "customer" then table.insert(extras, "their mats") end
@@ -273,8 +280,15 @@ end
 function Live:fillOrder(row, order, now)
   local app = self.app
   row.name:SetText(Util.shortName(order.customer) .. GREY .. "  order " .. order.id .. "|r")
-  row.when:SetText((order.paidCopper > 0 and (GOLD .. Util.money(order.paidCopper) .. "|r  ") or "")
-    .. Util.ago(now - order.created))
+  local quote = app.orders:quote(order)
+  local money
+  if quote.total then
+    money = Util.money(order.paidCopper) .. " of " .. Util.money(quote.total)
+  elseif order.paidCopper > 0 then
+    money = Util.money(order.paidCopper)
+  end
+  if order.tipCopper and order.tipCopper > 0 then money = (money or "") .. " +" .. Util.money(order.tipCopper) .. " tip" end
+  row.when:SetText((money and (GOLD .. money .. "|r  ") or "") .. Util.ago(now - order.created))
   row.what:SetText(self:describeOrder(order))
   local owed = app.orders:materialsText(order)
   row.quote:SetText(owed and (RED .. "to bring: " .. owed .. "|r") or (GREEN .. "materials in|r"))
