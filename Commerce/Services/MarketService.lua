@@ -43,6 +43,15 @@ function MarketService:record(sender, channel, obs, now)
   local hour, day = bucket(m.hourly, math.floor(now / HOUR)), bucket(m.daily, math.floor(now / DAY))
   if obs.kind == "seller" then
     hour.adverts, day.adverts = hour.adverts + 1, day.adverts + 1
+    -- Who advertised each enchant, kept in the hourly bucket (30 days, like demand). Daily buckets don't
+    -- keep names: nothing reads them, and 180 days of them would bloat the saved data.
+    hour.sellers = hour.sellers or {}
+    for _, r in ipairs(obs.requests) do
+      if r.recipeId then
+        hour.sellers[r.recipeId] = hour.sellers[r.recipeId] or {}
+        hour.sellers[r.recipeId][sender] = true
+      end
+    end
     return false
   end
   if obs.kind ~= "buyer" then return false end
@@ -106,13 +115,27 @@ function MarketService:demand(now, seconds)
 end
 
 --- How many different enchanters advertised each enchant over the last `seconds`: the competition.
+--- Read from the hourly buckets, which keep 30 days, like demand.
 function MarketService:competition(now, seconds)
+  local from = math.floor((now - seconds) / HOUR)
   local sellers = {}
-  for _, o in ipairs(self.market.observations) do
-    if o.kind == "seller" and now - o.t <= seconds then
-      for _, id in ipairs(o.ids) do
-        sellers[id] = sellers[id] or {}
-        sellers[id][o.sender] = true
+  local function add(id, name)
+    sellers[id] = sellers[id] or {}
+    sellers[id][name] = true
+  end
+  local olderHours = {} -- hours saved before buckets kept seller names: read those from observations
+  for key, b in pairs(self.market.hourly) do
+    if key >= from then
+      if b.adverts > 0 and not b.sellers then olderHours[key] = true end
+      for id, names in pairs(b.sellers or {}) do
+        for name in pairs(names) do add(id, name) end
+      end
+    end
+  end
+  if next(olderHours) then
+    for _, o in ipairs(self.market.observations) do
+      if o.kind == "seller" and olderHours[math.floor(o.t / HOUR)] then
+        for _, id in ipairs(o.ids) do add(id, o.sender) end
       end
     end
   end
@@ -123,6 +146,48 @@ function MarketService:competition(now, seconds)
     counts[id] = n
   end
   return counts
+end
+
+--- Everything the Market window shows for a period.
+--- @param known set of recipe ids the character knows; @param index a RecipeIndex
+--- @return { rows = { {recipeId, asked, perHour, sellers, known} sorted by asked, then sellers },
+---   hours, customers, unresolved, adverts, askedKnown, askedUnknown }
+--- askedKnown/askedUnknown count requests per enchant: "crusader + 9 stam" is two.
+function MarketService:report(now, seconds, known, index)
+  local demand, hours = self:demand(now, seconds)
+  local competition = self:competition(now, seconds)
+  local from = math.floor((now - seconds) / HOUR)
+  local customers, unresolved, adverts = {}, 0, 0
+  for key, b in pairs(self.market.hourly) do
+    if key >= from then
+      unresolved, adverts = unresolved + b.unresolved, adverts + b.adverts
+      for name in pairs(b.customers) do customers[name] = true end
+    end
+  end
+  local rows, seen = {}, {}
+  local askedKnown, askedUnknown = 0, 0
+  for _, d in ipairs(demand) do
+    seen[d.recipeId] = true
+    local isKnown = known[d.recipeId] == true
+    if isKnown then askedKnown = askedKnown + d.episodes else askedUnknown = askedUnknown + d.episodes end
+    table.insert(rows, { recipeId = d.recipeId, asked = d.episodes, perHour = d.perHour,
+      sellers = competition[d.recipeId] or 0, known = isKnown })
+  end
+  -- Enchants others advertise that nobody asked for yet still show, at the bottom.
+  for id, n in pairs(competition) do
+    if not seen[id] and index:get(id) then
+      table.insert(rows, { recipeId = id, asked = 0, sellers = n, known = known[id] == true })
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.asked ~= b.asked then return a.asked > b.asked end
+    if a.sellers ~= b.sellers then return a.sellers < b.sellers end
+    return a.recipeId < b.recipeId
+  end)
+  local nCustomers = 0
+  for _ in pairs(customers) do nCustomers = nCustomers + 1 end
+  return { rows = rows, hours = hours, customers = nCustomers, unresolved = unresolved, adverts = adverts,
+    askedKnown = askedKnown, askedUnknown = askedUnknown }
 end
 
 --- Drops what is older than the retention settings, and caps the raw observation list.

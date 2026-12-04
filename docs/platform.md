@@ -57,3 +57,4 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
    both accept. `/cm orders` should show it done and paid, and `/cm ledger` the gold.
 6. `/cm ad`, then **Post to Trade** in a city: the advert should appear in Trade. `/cm link crusader` and
    `/cm book` (with Enchanting open) should put links in the chat box.
+7. `/cm market`: the window opens, Escape closes it, rows page, hovering shows materials.

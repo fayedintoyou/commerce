@@ -219,6 +219,7 @@ function app:onChat(event, text, sender, _, _, _, _, _, _, channelName)
   local channel = WoW.CHAT_EVENTS[event]
   if channel == "channel" then channel = (channelName and channelName ~= "" and channelName) or "Channel" end
   self.market:record(sender, channel, obs, now)
+  if obs.kind == "buyer" or obs.kind == "seller" then self.bus:emit("MarketChanged") end
   local lead, isNew = self.leads:observe(sender, channel, text, obs, now)
   if lead and isNew and shouldAlert(settings, event) then
     if settings.sound then WoW.alert() end
@@ -271,6 +272,7 @@ function app:start()
   self.bus:on("TradeRecorded", function(tx, order) self:onTradeRecorded(tx, order) end)
   ns.Live:init(self)
   ns.TradeBar:init(self)
+  ns.Market:init(self)
   self:syncKnowledge()
   self:updateWatching()
   local now = self.now()
@@ -310,7 +312,13 @@ local function command(input)
     app.bus:emit("LeadsChanged")
     WoW.print("You are " .. word .. ".")
   elseif word == "market" then
-    demandReport(tonumber(rest) or 7)
+    if tonumber(rest) then
+      demandReport(tonumber(rest))
+    elseif rest == "" then
+      ns.Market:toggle()
+    else
+      WoW.print("/cm market opens the window; /cm market <days> prints a summary.")
+    end
   elseif word == "sync" then
     app:syncKnowledge()
     local n = 0
@@ -408,7 +416,7 @@ local function command(input)
   else
     WoW.print("/cm — show or hide the live feed")
     WoW.print("/cm available | busy | away | guild | manual — who to alert for")
-    WoW.print("/cm market [days] — what people ask for most")
+    WoW.print("/cm market — the Market window; /cm market <days> — a summary in chat")
     WoW.print("/cm sync — read your enchanting recipes")
     WoW.print("/cm whisper <text> — your whisper template")
     WoW.print("/cm known — only show requests you can do")

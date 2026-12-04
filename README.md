@@ -10,8 +10,10 @@ whisper them in one click. It also counts what your market asks for, even when y
 - **Alerts with the window closed**: a sound and a chat line for each new request.
 - **Availability**: `/cm available`, `busy` (no alerts), `guild` (alerts for guild and whispers only),
   `manual`, `away` (stops listening).
-- **Market** (`/cm market [days]`): the enchants asked for most, per hour of chat you watched, and which
-  ones you don't know. Time inside instances isn't counted, since chat isn't readable there.
+- **Market** (`/cm market`, or the Market button): for the last day, week or month, each enchant people
+  asked for, how often per hour of chat you watched, and how many other enchanters advertise it. **To learn**
+  lists the ones you don't know, with where they're learned. Hover for the materials; shift-click to link.
+  Time inside instances isn't counted, since chat isn't readable there.
 - **Your recipes**: read from the Enchanting window when you open it (`/cm sync`).
 - **Orders** (the Orders tab, or `/cm orders`): press **Order** on a lead, or just open a trade with
   someone who asked. Each order shows its enchants, what they still have to bring (**Mats** whispers them
@@ -32,7 +34,7 @@ whisper them in one click. It also counts what your market asks for, even when y
 It reads Trade, General and other channels, plus say, yell, whispers and guild chat. Adverts, recipe sales
 and unrelated chat are left out. Nothing is sent without your click unless you turn on an optional feature.
 
-A market window, prices and profit are next: see [docs/design.md](docs/design.md).
+Prices and profit are next: see [docs/design.md](docs/design.md).
 
 ## Install
 

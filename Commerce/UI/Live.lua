@@ -103,6 +103,11 @@ function Live:build()
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 2, 2)
   close:SetScript("OnClick", function() self:hide() end)
+  local market = button(f, 56)
+  market:SetText("Market")
+  market:SetPoint("LEFT", title, "RIGHT", 8, 0)
+  market.tip = "What people ask for, and what to learn next."
+  market:SetScript("OnClick", function() ns.Market:toggle() end)
 
   self.tabs = {}
   for i, tab in ipairs({ { "leads", "Leads" }, { "orders", "Orders" }, { "advert", "Advert" } }) do
