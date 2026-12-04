@@ -26,7 +26,7 @@ function app:whisper(lead)
   if not lead then return end
   local template = self.db.settings.whisperTemplate or DEFAULT_WHISPER
   local enchants = self:requestText(lead):gsub("%%", "%%%%")
-  WoW.whisper(lead.sender, (template:gsub("%%s", enchants)))
+  WoW.whisper(lead.sender, Util.fit((template:gsub("%%s", enchants))))
   self.leads:setStatus(lead.id, "contacted", self.now())
 end
 
@@ -57,7 +57,7 @@ function app:orderForTrade()
   local partner = self.trade:partner()
   if not partner then return end
   local lead = self.leads:findOpen(partner, self.now())
-  if lead then return self:orderFromLead(lead) end
+  if lead and ns.LeadService.OPEN[lead.status] then return self:orderFromLead(lead) end
   return self.orders:create(partner, {}, "customer", self.now())
 end
 
@@ -74,7 +74,7 @@ function app:whisperMaterials(order)
     return
   end
   local template = self.db.settings.materialsTemplate or DEFAULT_MATERIALS
-  WoW.whisper(order.customer, (template:gsub("%%s", (owed:gsub("%%", "%%%%")))))
+  WoW.whisper(order.customer, Util.fit((template:gsub("%%s", (owed:gsub("%%", "%%%%"))))))
 end
 
 function app:enchantInTrade(recipeId)
@@ -88,7 +88,7 @@ function app:onTradeRecorded(tx, order)
   if tx.receivedCopper > 0 then
     WoW.print(Util.shortName(tx.customer) .. " paid " .. Util.money(tx.receivedCopper)
       .. ". Session: " .. Util.money(self.orders:earnedSince(self.sessionStart)))
-    if order and self.db.settings.thankOnPayment then
+    if order and self.db.settings.thankOnPayment and not WoW.inInstance() then
       WoW.whisper(tx.customer, self.db.settings.thanksTemplate or DEFAULT_THANKS)
     end
   end
@@ -103,9 +103,10 @@ function app:maybeAutoInvite(text, sender)
   local said = text:lower():gsub("[%p]", ""):gsub("^%s+", ""):gsub("%s+$", "")
   if not INVITE_WORDS[said] then return false end
   local lead = self.leads:findOpen(sender, self.now())
-  if not (lead and lead.status ~= "dismissed") and not self.orders:openFor(sender) then return false end
+  local asking = lead and ns.LeadService.OPEN[lead.status]
+  if not asking and not self.orders:openFor(sender) then return false end
   WoW.invite(sender)
-  if lead then self.leads:setStatus(lead.id, "invited", self.now()) end
+  if asking then self.leads:setStatus(lead.id, "invited", self.now()) end
   return true
 end
 
@@ -127,6 +128,7 @@ end
 function app:onChat(event, text, sender, _, _, _, _, _, _, channelName)
   if WoW.isSecret(text) or WoW.isSecret(sender) then return end
   if not text or not sender or Util.shortName(sender) == WoW.playerName() then return end
+  sender = WoW.fullName(sender)
   local settings = self.db.settings
   if settings.availability == "away" then return end
   if event == "CHAT_MSG_WHISPER" and self:maybeAutoInvite(text, sender) then return end
@@ -334,7 +336,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       app.trade:open(partner, app.now())
       if app.db.settings.orderFromTrade and not app.orders:openFor(partner) then
         local lead = app.leads:findOpen(partner, app.now())
-        if lead and lead.status ~= "dismissed" then app:orderFromLead(lead) end
+        if lead and ns.LeadService.OPEN[lead.status] then app:orderFromLead(lead) end
       end
       app.trade:update(WoW.tradeSnapshot())
     end

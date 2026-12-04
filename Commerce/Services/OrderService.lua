@@ -154,18 +154,45 @@ end
 --- Applies a finished trade (see TradeService) to the customer's open order, and records the money.
 --- Enchants cast during the trade mark their lines done, one line per cast.
 --- @return the transaction record
+-- A payment this soon after an order was finished is a tip on it.
+OrderService.TIP_WINDOW = 30 * 60
+
+--- The customer's order finished most recently, if within the tip window.
+function OrderService:recentlyFinished(customer, now)
+  local best
+  for _, order in pairs(self.market.orders) do
+    if order.customer == customer and order.status == "completed" and now - order.updated <= OrderService.TIP_WINDOW
+      and (not best or order.updated > best.updated) then
+      best = order
+    end
+  end
+  return best
+end
+
 function OrderService:applyTrade(trade, now)
   local order = self:openFor(trade.partner)
+  local tipFor = not order and self:recentlyFinished(trade.partner, now) or nil
+  local isBusiness = order ~= nil or tipFor ~= nil or #(trade.enchants or {}) > 0
+  self.market.nextTransaction = (self.market.nextTransaction or #self.market.transactions) + 1
   local tx = {
-    t = now, customer = trade.partner, orderId = order and order.id,
+    id = self.market.nextTransaction, business = isBusiness,
+    t = now, customer = trade.partner, orderId = (order or tipFor) and (order or tipFor).id, tip = tipFor ~= nil,
     receivedCopper = trade.theirMoney or 0, givenCopper = trade.myMoney or 0,
     itemsIn = trade.theirItems or {}, itemsOut = trade.myItems or {}, enchants = trade.enchants or {},
     reconciliation = "observed",
   }
   table.insert(self.market.transactions, tx)
-  local customer = touchCustomer(self, trade.partner, now)
-  customer.spentCopper = customer.spentCopper + tx.receivedCopper - tx.givenCopper
+  -- A trade with no order and no enchant (a guildmate, the bank alt) isn't business.
+  if isBusiness then
+    local customer = touchCustomer(self, trade.partner, now)
+    customer.spentCopper = customer.spentCopper + tx.receivedCopper - tx.givenCopper
+  end
 
+  if tipFor then
+    tipFor.tipCopper = (tipFor.tipCopper or 0) + tx.receivedCopper - tx.givenCopper
+    self.market.customers[trade.partner].tipCopper = self.market.customers[trade.partner].tipCopper
+      + tx.receivedCopper - tx.givenCopper
+  end
   if order then
     for itemId, count in pairs(tx.itemsIn) do
       order.received[itemId] = (order.received[itemId] or 0) + count
@@ -180,7 +207,7 @@ function OrderService:applyTrade(trade, now)
       end
     end
     order.paidCopper = order.paidCopper + tx.receivedCopper - tx.givenCopper
-    table.insert(order.trades, #self.market.transactions)
+    table.insert(order.trades, tx.id)
     order.updated = now
     local allDone = #order.lines > 0
     for _, line in ipairs(order.lines) do if not line.done then allDone = false end end
@@ -191,11 +218,12 @@ function OrderService:applyTrade(trade, now)
   return tx
 end
 
---- Money received in trades since `since` (a session's start).
+--- Money from enchanting trades (with an order or an enchant cast) since `since`, such as a session's start.
+--- A trade soon after an order's last one (a tip) counts too.
 function OrderService:earnedSince(since)
   local total = 0
   for _, tx in ipairs(self.market.transactions) do
-    if tx.t >= since then total = total + tx.receivedCopper - tx.givenCopper end
+    if tx.t >= since and tx.business ~= false then total = total + tx.receivedCopper - tx.givenCopper end
   end
   return total
 end

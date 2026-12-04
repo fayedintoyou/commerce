@@ -33,3 +33,16 @@ function Util.sortedKeys(t)
   table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
   return keys
 end
+
+-- A chat message's limit.
+Util.MAX_MESSAGE = 255
+
+--- Shortens a message to fit one chat line, ending it with "…" when cut.
+function Util.fit(message, limit)
+  limit = limit or Util.MAX_MESSAGE
+  if #message <= limit then return message end
+  return message:sub(1, limit - 3):gsub("[,%s]+[^,]*$", "") .. "..."
+end
+
+-- WoW's fonts lack "✓"; the ready-check tick is a texture that sits in text.
+Util.TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t"

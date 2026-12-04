@@ -11,6 +11,15 @@ function WoW.now()
   return time()
 end
 
+--- Every name Commerce stores is "Name-Realm". Chat already names senders that way; the trade window and
+--- others leave the realm off for people on ours.
+function WoW.fullName(name)
+  if not name or name:find("-", 1, true) then return name end
+  local realm = GetNormalizedRealmName and GetNormalizedRealmName()
+  if not realm or realm == "" then realm = (GetRealmName() or ""):gsub("[%s%-]", "") end
+  return name .. "-" .. realm
+end
+
 function WoW.playerName()
   return UnitName("player")
 end
@@ -115,7 +124,7 @@ local TRADE_SLOTS = 6 -- the slots that change hands; slot 7 is "will not be tra
 function WoW.tradePartner()
   local name, realm = UnitName("NPC")
   if not name then return nil end
-  return (realm and realm ~= "") and (name .. "-" .. realm) or name
+  return (realm and realm ~= "") and (name .. "-" .. realm:gsub("[%s%-]", "")) or WoW.fullName(name)
 end
 
 local function itemsOf(linkOf, infoOf)

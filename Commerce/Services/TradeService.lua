@@ -18,16 +18,22 @@ function TradeService:open(partner, now)
 end
 
 --- The window changed: { theirMoney=, myMoney=, theirItems={[itemId]=count}, myItems={...} }.
+--- The window empties as a trade goes through, so an empty snapshot never replaces a full one.
+local function hasAnything(s)
+  return (s.theirMoney or 0) > 0 or (s.myMoney or 0) > 0 or next(s.theirItems or {}) ~= nil or next(s.myItems or {}) ~= nil
+end
+
 function TradeService:update(snapshot)
-  if not self.current then return end
-  self.current.snapshot = snapshot
+  if not self.current or not snapshot then return end
+  self.current.latest = snapshot
+  if hasAnything(snapshot) then self.current.snapshot = snapshot end
 end
 
 --- Both sides' accept state (the game sends 0/1 for each). A change after both accepted resets it.
 function TradeService:accept(mine, theirs, snapshot)
   if not self.current then return end
-  if snapshot then self.current.snapshot = snapshot end
-  if mine == 1 and theirs == 1 then
+  self:update(snapshot)
+  if (mine == 1 or mine == true) and (theirs == 1 or theirs == true) then
     self.current.final = self.current.snapshot
   else
     self.current.final = nil

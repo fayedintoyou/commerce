@@ -74,13 +74,14 @@ function TradeBar:refresh()
     return
   end
   local owed = app.orders:materialsText(order)
-  self.mats:SetText(owed and (RED .. "to bring: " .. owed .. "|r") or (GREEN .. "materials in|r"))
+  local more = #order.lines > SLOTS and (GREY .. "  +" .. (#order.lines - SLOTS) .. " more in /cm orders|r") or ""
+  self.mats:SetText((owed and (RED .. "to bring: " .. owed .. "|r") or (GREEN .. "materials in|r")) .. more)
   for i, b in ipairs(self.buttons) do
     local line = order.lines[i]
     local recipe = line and app.enchanting.index:get(line.recipeId)
     if recipe then
       local cast = app.trade:castThisTrade(recipe.id)
-      b:SetText((line.done and "✓ " or "") .. ns.Live.shortEnchant(recipe) .. (cast and (GREEN .. " (on their item)|r") or ""))
+      b:SetText((line.done and (Util.TICK .. " ") or "") .. ns.Live.shortEnchant(recipe) .. (cast and (GREEN .. " (on their item)|r") or ""))
       b:SetEnabled(not line.done and not cast and app:knows(recipe.id))
       b:SetScript("OnClick", function() app:enchantInTrade(recipe.id) end)
       b:Show()

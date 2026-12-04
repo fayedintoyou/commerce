@@ -30,6 +30,7 @@ local function fakeClient()
   G.time = function() return G.clock end
   G.clock = 1000000
   G.GetRealmName = function() return "Lava Lash" end
+  G.GetNormalizedRealmName = function() return "LavaLash" end
   G.UnitFactionGroup = function() return "Horde" end
   G.IsInInstance = function() return G.instance end
   G.IsShiftKeyDown = function() return false end
@@ -162,7 +163,7 @@ describe("in a fake client", function()
 
     G.tradeWindow.partner = "Grimwalker"
     fire("TRADE_SHOW")
-    local order = a.app.orders:openFor("Grimwalker")
+    local order = a.app.orders:openFor("Grimwalker-LavaLash")
     truthy(order, "trading someone who asked starts their order")
     eq(a.app.leads:open()[1], nil, "their lead became the order")
 
@@ -186,7 +187,7 @@ describe("in a fake client", function()
     eq(order.status, "completed")
     eq(order.paidCopper, 70000)
     eq(#a.app.marketData.transactions, 1)
-    eq(calls.whispers[#calls.whispers], { "Grimwalker", "Thanks, enjoy your enchants!", "WHISPER" })
+    eq(calls.whispers[#calls.whispers], { "Grimwalker-LavaLash", "Thanks, enjoy your enchants!", "WHISPER" })
     truthy(not bar.frame.shown, "trade bar hidden")
     G.SlashCmdList.COMMERCE("ledger")
   end)
@@ -202,7 +203,7 @@ describe("in a fake client", function()
     eq(a.Live.tab, "orders")
     buttons = a.Live.rows[1].buttons      -- now Invite, Mats, Done, Cancel
     buttons[2].scripts.OnClick(buttons[2])
-    eq(calls.whispers[1], { "Grimwalker", "For your enchants please bring: 2 Righteous Orb, 4 Large Brilliant Shard.", "WHISPER" })
+    eq(calls.whispers[1], { "Grimwalker-LavaLash", "For your enchants please bring: 2 Righteous Orb, 4 Large Brilliant Shard.", "WHISPER" })
   end)
 
   it("invites on \"inv\" only when turned on, and only people with a request", function()
@@ -216,6 +217,90 @@ describe("in a fake client", function()
     fire("CHAT_MSG_WHISPER", "inv", "Stranger")
     eq(#calls.invites, 0, "not strangers")
     fire("CHAT_MSG_WHISPER", "inv pls!", "Grimwalker")
-    eq(calls.invites, { "Grimwalker" })
+    eq(calls.invites, { "Grimwalker-LavaLash" })
+  end)
+
+  it("matches a trade partner on our realm to the same person in chat", function()
+    -- Chat names senders "Grimwalker-LavaLash"; the trade window says "Grimwalker".
+    local G, a, _, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    local order = a.app.orders:openFor("Grimwalker-LavaLash")
+    truthy(order, "their order started")
+    G.tradeWindow.theirMoney = 70000
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 20034)
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    fire("TRADE_CLOSED")
+    eq(order.status, "completed", "the trade landed on that order")
+    eq(a.app.marketData.transactions[1].customer, "Grimwalker-LavaLash")
+  end)
+
+  it("doesn't copy a finished order when the customer trades again", function()
+    local G, a, _, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    G.tradeWindow.theirMoney = 70000
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 20034)
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    fire("TRADE_CLOSED")
+    G.tradeWindow.theirMoney = 10000 -- a tip, a minute later
+    fire("TRADE_SHOW")
+    eq(a.app.orders:open(), {}, "no new order")
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    fire("TRADE_CLOSED")
+    eq(a.app.orders:earnedSince(0), 80000, "the tip still counts")
+  end)
+
+  it("keeps what was on the table when the window empties before it closes", function()
+    -- No TRADE_ACCEPT_UPDATE(1, 1): the second accept can finish the trade at once.
+    local G, a, _, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    G.tradeWindow.theirMoney = 50000
+    fire("TRADE_MONEY_CHANGED")
+    fire("TRADE_ACCEPT_UPDATE", 1, 0)
+    G.tradeWindow.theirMoney = 0
+    fire("TRADE_MONEY_CHANGED")
+    fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+    fire("TRADE_CLOSED")
+    eq(a.app.marketData.transactions[1].receivedCopper, 50000)
+  end)
+
+  it("sends no thank-you inside an instance, where addons can't whisper", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.SlashCmdList.COMMERCE("thanks on")
+    a.app.orders:create("Grimwalker-LavaLash", { 20034 }, "customer", 0)
+    G.instance = true
+    G.tradeWindow.partner = "Grimwalker"
+    fire("TRADE_SHOW")
+    G.tradeWindow.theirMoney = 1000
+    fire("TRADE_ACCEPT_UPDATE", 1, 1)
+    fire("TRADE_CLOSED")
+    eq(#calls.whispers, 0)
+  end)
+
+  it("brings back someone with an order who asks for something new", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    fire("CHAT_MSG_CHANNEL", "LF ench crusader", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
+    a.app:orderFromLead(a.app.leads:open()[1])
+    fire("CHAT_MSG_WHISPER", "inv", "Grimwalker-LavaLash") -- autoinvite off: just chat
+    G.SlashCmdList.COMMERCE("autoinvite")
+    fire("CHAT_MSG_WHISPER", "inv", "Grimwalker-LavaLash")
+    eq(calls.invites, { "Grimwalker-LavaLash" }, "invited: they have an order")
+    eq(#a.app.leads:open(), 0, "and their lead stays with the order")
+    fire("CHAT_MSG_CHANNEL", "also need 9 stam bracers", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
+    eq(#a.app.leads:open(), 1, "a new ask shows again")
   end)
 end)

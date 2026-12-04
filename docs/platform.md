@@ -26,11 +26,14 @@ To check the build: `/dump select(4, GetBuildInfo())`. To check that a function 
 | Assumption | Used by | Status |
 |---|---|---|
 | `TRADE_SHOW`, `TRADE_CLOSED`, `TRADE_ACCEPT_UPDATE(mine, theirs)`, `TRADE_MONEY_CHANGED`, `TRADE_TARGET_ITEM_CHANGED` fire | `TradeService` | in the fan index's `C_TradeInfo` events; unverified |
-| `UnitName("NPC")` is the trade partner | trade partner | unverified |
+| `UnitName("NPC")` is the trade partner, with no realm for people on ours | trade partner | unverified |
+| Chat names senders "Name-Realm", and `GetNormalizedRealmName()` gives the same realm spelling | matching chat to trades (`WoW.fullName`) | unverified; if chat leaves our realm off, `fullName` adds it anyway |
 | `GetTargetTradeMoney`, `GetPlayerTradeMoney`, `GetTradeTargetItemLink`, `GetTradeTargetItemInfo` (count is the 3rd return) exist as globals | trade snapshot | not in the fan index (it lists no globals); the trade window itself needs them; unverified |
 | `UI_INFO_MESSAGE` carries `ERR_TRADE_COMPLETE` when a trade finishes | trade completion | unverified; a close after both accepted also counts |
 | `UNIT_SPELLCAST_SUCCEEDED("player", guid, spellId)` with the enchant's spell id | enchant cast in the trade | unverified |
-| `C_TradeSkillUI.CraftRecipe(id)` then `ClickTargetTradeButton(7)` from one click enchants their item | trade bar | unverified; Enchanting must be open; `CraftEnchant` / `IsEnchantTargetValid` exist if this doesn't work |
+| `C_TradeSkillUI.CraftRecipe(id)` then `ClickTargetTradeButton(7)` from one click enchants their item | trade bar | unverified, and the weakest guess here: newer clients enchant through `CraftEnchant`, and `IsEnchantTargetValid` exists |
+| `GetBaseProfessionInfo()` reflects the open profession window, not the last one opened | `WoW.enchantingOpen` | unverified |
+| `TRADE_ACCEPT_UPDATE` sends 1/0 (true/false also accepted) | trade completion | unverified |
 | `InviteUnit` works from a whisper event, without a click | `/cm autoinvite` (off by default) | unverified |
 | An automatic thank-you whisper is acceptable to Blizzard | `/cm thanks on` (off by default) | unverified |
 

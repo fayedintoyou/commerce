@@ -67,9 +67,10 @@ function LeadService:observe(sender, channel, message, obs, now)
     lead.offerCopper = obs.offerCopper or lead.offerCopper
     lead.tip = lead.tip or obs.tip
     if #lead.requests > 0 then lead.unresolved = nil end
-    if lead.status ~= "dismissed" then self.bus:emit("LeadUpdated", lead) end
-    -- Someone dismissed who now asks for something new comes back.
-    if lead.status == "dismissed" and added then
+    local quiet = lead.status == "dismissed" or lead.status == "accepted"
+    if not quiet then self.bus:emit("LeadUpdated", lead) end
+    -- Someone dismissed, or with an order already, who now asks for something new comes back.
+    if quiet and added then
       lead.status = "new"
       return lead, true
     end
@@ -111,7 +112,7 @@ function LeadService:tidy(now)
     if LeadService.OPEN[lead.status] and lead.status ~= "invited" and now - lead.lastSeen > self.settings.leadLifetime then
       lead.status, lead.changed, changed = "expired", now, true
     end
-    if (lead.status == "expired" or lead.status == "dismissed")
+    if (lead.status == "expired" or lead.status == "dismissed" or lead.status == "accepted")
       and now - (lead.changed or lead.lastSeen) > self.settings.keepExpiredLeads then
       self.market.leads[id] = nil
     end

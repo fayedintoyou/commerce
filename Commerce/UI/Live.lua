@@ -41,7 +41,7 @@ function Live:describeOrder(order)
     local recipe = self.app.enchanting.index:get(line.recipeId)
     local name = recipe and Live.shortEnchant(recipe) or tostring(line.recipeId)
     local mats = line.materials == "enchanter" and (GREY .. " (my mats)|r") or ""
-    table.insert(parts, (line.done and (GREEN .. "✓ ") or "") .. name .. (line.done and "|r" or "") .. mats)
+    table.insert(parts, (line.done and (Util.TICK .. GREEN .. " ") or "") .. name .. (line.done and "|r" or "") .. mats)
   end
   return #parts > 0 and table.concat(parts, ", ") or (GREY .. "no enchants yet|r")
 end
