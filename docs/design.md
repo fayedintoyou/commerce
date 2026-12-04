@@ -118,8 +118,9 @@ New on top of it:
 ## Storage
 
 `CommerceDB` is account-wide, with a schema version and numbered migrations. It's split into markets (one per
-realm and faction) and characters. Raw chat isn't kept, only parsed observations. Everything has a retention
-setting (`Core/Database.lua`). SavedVariables are only written at logout or `/reload`, so a crash loses that
+realm and faction) and characters. Recipes read from profession windows and learned vendor prices are
+account-wide; price overrides belong to a market; which recipes a character knows belongs to the character.
+Raw chat isn't kept, only parsed observations. Everything has a retention setting (`Core/Database.lua`). SavedVariables are only written at logout or `/reload`, so a crash loses that
 session.
 
 ## Layers
@@ -127,7 +128,7 @@ session.
 | Layer | Files | Game API? |
 |---|---|---|
 | UI | `UI/` | yes |
-| App wiring | `Bootstrap.lua` | yes |
+| App wiring | `Bootstrap.lua`, `App/` | yes (`App/` only through the adapter) |
 | Services | `Services/` | no |
 | Domain data | `Professions/`, `Core/` | no |
 | Game adapter | `Adapters/WoW.lua` | only here |
@@ -143,7 +144,7 @@ runs the whole addon against a fake client.
 | **0.2 Orders and trade** *(built)* | Orders from leads (or by trading someone who asked), materials owed and a whisper listing them, the trade window (materials received, gold paid, an enchant bar casting onto their item), session gold, customers, `/cm ledger`. Opt-in: thank-you whisper on payment, invite on "inv". Tips are recorded as payment; telling them apart needs quotes (0.7). |
 | **0.3 Adverts and links** *(built)* | Link an enchant (`/cm link`) or the whole book (`/cm book`). An advert builder that fills one 255-character message, with profiles: demand (asked for most in 7 days), rare (fewest other enchanters advertising it), best (highest level), pinned (`/cm pin`). Pinned enchants always go first. The Advert tab shows it and posts it on a click. High margin waits for prices (0.5). |
 | **0.4 Market window** *(built)* | `/cm market` or the Market button: a day, week or month of asks per enchant, per watched hour, how many enchanters advertise it, known or where it's learned; filters for what you know and what to learn; customers, unnamed asks and adverts seen. |
-| **0.5 Craft prices** | The KorwinEconomy pieces: price layer (Auctionator's public API, learned vendor prices, manual overrides), profession window block, recipes window, every profession's known recipes, disenchant table and tooltip, minimap button. High-margin adverts. |
+| **0.5 Craft prices** *(built)* | Prices (`PriceService`): Auctionator through `Auctionator.API.v1`, vendor prices learned at merchants (per item in a pack, the reputation discount in), Auctionator's recorded vendor prices, `/cm price` overrides per market; a reagent costs its cheapest source; the auction cut is a setting (`/cm cut`). Profit per craft (`CraftService`): cost, vendor and auction profit, buy-below per reagent, the average of multi-output crafts, unknown kept unknown. Every profession's recipes read from its window and kept per character (`RecipeBook`), with a read-next click. The block under the selected recipe (below Auctionator's lines when shown) with a hover breakdown; the Recipes window ranked by vendor, auction or best, a click opening the recipe. The disenchant table (ported from KorwinEconomy, MIT), an opt-in tooltip value and a sell-or-disenchant verdict (`/cm de`). A minimap button; settings for it, the block and the tooltip. Orders price the enchanter's own materials with it. Not yet: high-margin adverts (a fee less its materials, both now known). |
 | **0.6 Market data and cooldowns** | Companion script and `CommerceMarket.lua`, median and sale rate and trend in the panel, profit per day, cooldowns per character, alchemy transmute leads with the fee verdict. |
 | **0.7 Business** | Quotes, tips told apart from payment, ledger against prediction, profit, customer history. |
 | **0.8 Optimisation** | Which recipes to buy next (break-even orders), material reservations and shortages, a shopping list. |
