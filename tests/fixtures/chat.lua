@@ -79,4 +79,14 @@ return {
   { "LF +9 stam bracers", kind = "buyer", recipes = { "Enchant Bracer - Superior Stamina" }, quantities = { 1 } },
   { "LF +7 agi on a pair of gloves", kind = "buyer", recipes = { "Enchant Gloves - Agility" }, quantities = { 1 } },
   { "LF 25 agi two hand", kind = "buyer", recipes = { "Enchant 2H Weapon - Agility" }, quantities = { 1 } },
+  -- Counts that must not be read ("both" about materials or the list; numbers that aren't counts)
+  { "lf bracers 9 stam, gloves 7 agi, both my mats", kind = "buyer",
+    recipes = { "Enchant Bracer - Superior Stamina", "Enchant Gloves - Agility" }, quantities = { 1, 1 } },
+  { "LF both crusader and 15 agi on my weapons", kind = "buyer", quantities = { 1, 1 } },
+  { "LF 15 agi x 2 hand", kind = "buyer", quantities = { 1 } },
+  { "LF crusader, can pay 2 x 5g", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 1 } },
+  { "need mongoose x2 and crusader", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 1 } },
+  -- A count with a linked enchant
+  { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r on both weapons", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
 }
