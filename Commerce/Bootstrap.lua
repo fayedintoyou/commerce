@@ -23,7 +23,10 @@ function app:requestText(lead)
     local recipe = r.recipeId and self.enchanting.index:get(r.recipeId)
     if recipe and self:knows(recipe.id) then
       local fee = self.orders:feeFor(recipe.id)
-      table.insert(names, (recipe.name:gsub("^Enchant ", "")) .. (fee and (" (" .. Util.money(fee) .. ")") or ""))
+      local many = (r.quantity or 1) > 1
+      local name = recipe.name:gsub("^Enchant ", "")
+      local price = fee and (" (" .. Util.money(fee) .. (many and " each" or "") .. ")") or ""
+      table.insert(names, name .. (many and (" x" .. r.quantity) or "") .. price)
     end
   end
   return #names > 0 and table.concat(names, ", ") or "your enchant"

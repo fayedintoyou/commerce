@@ -61,4 +61,35 @@ return {
   { "LF tank for Barrow Deeps", kind = "none" },
   { "WTB [Large Brilliant Shard] 20g each", kind = "none" },
   { "LF2M BRD, need healer", kind = "none" },
+
+  -- More of how people ask
+  { "LFE crusader", kind = "buyer", recipes = { "Enchant Weapon - Crusader" } },
+  { "wtb chanter for crusader", kind = "buyer", recipes = { "Enchant Weapon - Crusader" } },
+  { "need someone to put crusader on my sword, tipping", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, tip = true },
+  { "LF enchanter, need 9 stam on bracers and 7 agi on gloves, have mats", kind = "buyer",
+    recipes = { "Enchant Bracer - Superior Stamina", "Enchant Gloves - Agility" }, materials = "customer" },
+  { "any enchanters up for minor speed?", kind = "buyer", recipes = { "Enchant Boots - Minor Speed" } },
+
+  -- Quantities
+  { "LF crusader x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF 2x crusader my mats", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF crusader on both weapons", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF ench crusader both swords + 9 stam bracer", kind = "buyer",
+    recipes = { "Enchant Weapon - Crusader", "Enchant Bracer - Superior Stamina" }, quantities = { 2, 1 } },
+  { "LF +9 stam bracers", kind = "buyer", recipes = { "Enchant Bracer - Superior Stamina" }, quantities = { 1 } },
+  { "LF +7 agi on a pair of gloves", kind = "buyer", recipes = { "Enchant Gloves - Agility" }, quantities = { 1 } },
+  { "LF 25 agi two hand", kind = "buyer", recipes = { "Enchant 2H Weapon - Agility" }, quantities = { 1 } },
+  -- Counts that must not be read ("both" about materials or the list; numbers that aren't counts)
+  { "lf bracers 9 stam, gloves 7 agi, both my mats", kind = "buyer",
+    recipes = { "Enchant Bracer - Superior Stamina", "Enchant Gloves - Agility" }, quantities = { 1, 1 } },
+  { "LF both crusader and 15 agi on my weapons", kind = "buyer", quantities = { 1, 1 } },
+  { "LF 15 agi x 2 hand", kind = "buyer", quantities = { 1 } },
+  { "LF crusader, can pay 2 x 5g", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 1 } },
+  { "need mongoose x2 and crusader", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 1 } },
+  -- A count with a linked enchant
+  { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r on both weapons", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF +9 stam on bracers x2", kind = "buyer", recipes = { "Enchant Bracer - Superior Stamina" }, quantities = { 2 } },
+  { "LF crusader on my sword x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "lf 9 str bracers and 7 agi gloves, both", kind = "buyer", quantities = { 1, 1 } },
 }

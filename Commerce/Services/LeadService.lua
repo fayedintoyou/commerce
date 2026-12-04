@@ -21,14 +21,16 @@ end
 
 local function mergeRequests(into, from)
   local have = {}
-  for _, r in ipairs(into) do have[r.recipeId or (r.stem .. ":" .. tostring(r.slot))] = true end
+  for _, r in ipairs(into) do have[r.recipeId or (r.stem .. ":" .. tostring(r.slot))] = r end
   local added = false
   for _, r in ipairs(from) do
     local key = r.recipeId or (r.stem .. ":" .. tostring(r.slot))
     if not have[key] then
-      have[key] = true
+      have[key] = r
       table.insert(into, r)
       added = true
+    elseif (r.quantity or 1) > (have[key].quantity or 1) then
+      have[key].quantity = r.quantity -- "crusader" then "actually both weapons"
     end
   end
   return added
@@ -70,9 +72,18 @@ function LeadService:observe(sender, channel, message, obs, now)
     -- They have an order. Repeating what's in it stays quiet; a new ask is a new lead with only that.
     local fresh = {}
     local key = function(r) return r.recipeId or (r.stem .. ":" .. tostring(r.slot)) end
+    -- Everything in any of their orders from this stretch, not just the newest one.
+    -- How many of each they've had in those orders; asking for more of one ("both weapons" after one
+    -- Crusader) is new.
     local had = {}
-    for _, r in ipairs(lead.requests) do had[key(r)] = true end
-    for _, r in ipairs(obs.requests) do if not had[key(r)] then table.insert(fresh, r) end end
+    for _, other in pairs(self.market.leads) do
+      if other.sender == sender and other.status == "accepted" and now - other.lastSeen <= self.settings.dedupeWindow then
+        for _, r in ipairs(other.requests) do had[key(r)] = math.max(had[key(r)] or 0, r.quantity or 1) end
+      end
+    end
+    for _, r in ipairs(obs.requests) do
+      if (r.quantity or 1) > (had[key(r)] or 0) then table.insert(fresh, r) end
+    end
     lead.lastSeen = now
     if #fresh == 0 then return lead, false end
     obs = { requests = fresh, materials = obs.materials, offerCopper = obs.offerCopper, tip = obs.tip }

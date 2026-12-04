@@ -27,6 +27,11 @@ describe("the chat parser reads", function()
       if f.unresolved ~= nil then eq(obs.unresolved == true, f.unresolved, "unresolved") end
       if f.tip ~= nil then eq(obs.tip, f.tip, "tip") end
       if f.offerCopper then eq(obs.offerCopper, f.offerCopper, "offer") end
+      if f.quantities then
+        local q = {}
+        for _, r in ipairs(obs.requests) do table.insert(q, r.quantity or 1) end
+        eq(q, f.quantities, "quantities")
+      end
     end)
   end
 end)

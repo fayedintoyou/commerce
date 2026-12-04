@@ -25,7 +25,8 @@ function Live:describe(lead)
     if recipe then
       local mark = self.app:knows(id) and GREEN or RED
       local unsure = r.confidence ~= "high" and "?" or ""
-      table.insert(parts, mark .. Live.shortEnchant(recipe) .. unsure .. "|r")
+      local times = (r.quantity or 1) > 1 and (" x" .. r.quantity) or ""
+      table.insert(parts, mark .. Live.shortEnchant(recipe) .. unsure .. times .. "|r")
     end
   end
   if #parts == 0 then

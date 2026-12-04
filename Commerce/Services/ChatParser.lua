@@ -7,7 +7,7 @@ local ChatParser = {}
 ChatParser.__index = ChatParser
 ns.ChatParser = ChatParser
 
-ChatParser.VERSION = 1
+ChatParser.VERSION = 2 -- 2: quantities, filler words between an effect and its slot
 
 -- Words, digit runs, and the few tokens that mix them ("2h", "mp5").
 local KEEP_WHOLE = { ["2h"] = true, ["1h"] = true, mp5 = true, ["2hand"] = true, ["2hander"] = true }
@@ -35,6 +35,8 @@ end
 
 -- Game links: "|cff..|Henchant:20034|h[Enchant Weapon - Crusader]|h|r". Enchant and spell links name a
 -- recipe exactly; any other link is read as its visible text.
+local LINK_TOKEN = "zqlinkzq"
+
 local function readLinks(text, index)
   local exact = {}
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -42,7 +44,7 @@ local function readLinks(text, index)
     id = tonumber(id)
     if (kind == "enchant" or kind == "spell") and index:get(id) then
       table.insert(exact, id)
-      return " "
+      return " " .. LINK_TOKEN .. " " -- keeps the link's place, so "[Crusader] x2" can be counted
     end
     return " " .. label .. " "
   end)
@@ -89,6 +91,13 @@ local ASKING = {
   ["anyone with"] = true, ["anyone can"] = true, ["anyone do"] = true, ["any enchanters"] = true,
   ["any enchanter"] = true, ["any ench"] = true, ["any chanters"] = true, ["anyone wts"] = true,
 }
+
+-- Words that don't separate an enchant from its slot.
+local FILLER = { on = true, a = true, an = true, my = true, the = true, ["for"] = true, to = true, of = true,
+  pair = true, set = true, new = true, ["in"] = true }
+
+-- "x 2 hand" is a two-hander, not two of something.
+local HAND_WORDS = { hand = true, handed = true, hander = true, h = true }
 
 local function hasPhrase(tokens, set)
   for i = 1, #tokens do
@@ -164,7 +173,13 @@ function ChatParser:parse(message)
   for _, e in ipairs(effects) do
     local best, bestDistance
     for _, s in ipairs(slots) do
-      local distance = s.at < e.at and (e.at - (s.at + s.len - 1)) or (s.at - (e.at + e.len - 1))
+      -- Words between them, not counting filler: "+7 agi on a pair of gloves" is close.
+      local from, to
+      if s.at < e.at then from, to = s.at + s.len, e.at - 1 else from, to = e.at + e.len, s.at - 1 end
+      local distance = 1
+      for k = from, to do
+        if not FILLER[tokens[k]] then distance = distance + 1 end
+      end
       if distance <= 3 and (not bestDistance or distance < bestDistance) then
         -- Prefer a slot this effect exists on: "neck sp boots speed" pairs sp with neck, not boots.
         local candidates = index:resolve({ stem = e.value, slot = s.value })
@@ -186,12 +201,15 @@ function ChatParser:parse(message)
       for _, r in ipairs(candidates) do table.insert(ids, r.id) end
       table.insert(obs.requests, {
         recipeId = confidence ~= "low" and ids[1] or nil, candidates = ids, confidence = confidence,
-        slot = candidates[1].slot, stem = e.value, amount = amount,
+        slot = candidates[1].slot, stem = e.value, amount = amount, at = e.at, last = e.at + e.len - 1,
       })
     end
   end
-  for _, id in ipairs(exact) do
-    table.insert(obs.requests, { recipeId = id, candidates = { id }, confidence = "high", slot = index:get(id).slot })
+  local linkAt = {}
+  for i, t in ipairs(tokens) do if t == LINK_TOKEN then table.insert(linkAt, i) end end
+  for k, id in ipairs(exact) do
+    table.insert(obs.requests, { recipeId = id, candidates = { id }, confidence = "high", slot = index:get(id).slot,
+      at = linkAt[k], last = linkAt[k] })
   end
   -- A slot with no effect ("LF enchanter for my bracers") is demand for that slot, unresolved.
   local slotOnly = {}
@@ -199,11 +217,78 @@ function ChatParser:parse(message)
     if not usedSlot[s] then table.insert(slotOnly, s.value) end
   end
 
-  -- Same enchant twice ("crusader ... crusader both weapons") counts once.
+  -- How many of an enchant. Each form attaches only where it's unambiguous:
+  --   "crusader x2", "crusader x 2": the enchant just before (a word apart at most)
+  --   "2x crusader", "2 x crusader": the enchant just after
+  --   "crusader on both weapons", "crusader on both": "both" before a weapon word or at the end
+  --   "crusader twice": the enchant just before
+  -- So "both my mats", "pay 2 x 5g" and "15 agi x 2 hand" aren't counts.
+  -- Words between a request and a count that don't separate them: filler and the item ("on bracers x2").
+  local function gap(from, to)
+    local n = 1
+    for k = from, to do
+      local t = tokens[k]
+      if not FILLER[t] and not v.slots[t] and not v.slots[(t:gsub("s$", ""))] then n = n + 1 end
+    end
+    return n
+  end
+  local function requestEndingBefore(i, within)
+    local best
+    for _, r in ipairs(obs.requests) do
+      if r.last and r.last < i and gap(r.last + 1, i - 1) <= within and (not best or r.last > best.last) then best = r end
+    end
+    return best
+  end
+  local function requestStartingAfter(i, within)
+    local best
+    for _, r in ipairs(obs.requests) do
+      if r.at and r.at > i and r.at - i <= within and (not best or r.at < best.at) then best = r end
+    end
+    return best
+  end
+  local function nextMeaningful(i)
+    for k = i + 1, #tokens do
+      if not FILLER[tokens[k]] then return tokens[k] end
+    end
+  end
+  local function isSlotWord(t)
+    return t ~= nil and (v.slots[t] ~= nil or v.slots[(t:gsub("s$", ""))] ~= nil)
+  end
+  for i, t in ipairs(tokens) do
+    local n, target
+    local glued = tonumber(t:match("^x(%d+)$") or "")
+    if glued then
+      n, target = glued, requestEndingBefore(i, 2)
+    elseif t == "x" then
+      local after, before = tonumber(tokens[i + 1] or ""), tonumber(tokens[i - 1] or "")
+      if before then
+        n, target = before, requestStartingAfter(i, 2)
+      elseif after and not HAND_WORDS[tokens[i + 2] or ""] then
+        n, target = after, requestEndingBefore(i, 2)
+      end
+    elseif t == "both" then
+      local following = nextMeaningful(i)
+      -- At the end after several enchants, "both" means the list, not two of the last one.
+      local trailingAfterList = following == nil and #obs.requests > 1
+      if (following == nil or isSlotWord(following)) and not trailingAfterList then
+        n, target = 2, requestEndingBefore(i, 4)
+      end
+    elseif t == "twice" then
+      n, target = 2, requestEndingBefore(i, 3)
+    end
+    if target and n and n >= 2 and n <= 10 then target.quantity = n end
+  end
+
+  -- Same enchant twice ("crusader ... crusader both weapons") counts once, keeping the larger count.
   local seen, unique = {}, {}
   for _, r in ipairs(obs.requests) do
     local key = r.recipeId or (r.stem .. ":" .. (r.slot or "?"))
-    if not seen[key] then seen[key] = true table.insert(unique, r) end
+    if not seen[key] then
+      seen[key] = r
+      table.insert(unique, r)
+    elseif (r.quantity or 1) > (seen[key].quantity or 1) then
+      seen[key].quantity = r.quantity
+    end
   end
   obs.requests = unique
 
