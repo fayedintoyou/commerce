@@ -223,10 +223,19 @@ function ChatParser:parse(message)
   --   "crusader on both weapons", "crusader on both": "both" before a weapon word or at the end
   --   "crusader twice": the enchant just before
   -- So "both my mats", "pay 2 x 5g" and "15 agi x 2 hand" aren't counts.
+  -- Words between a request and a count that don't separate them: filler and the item ("on bracers x2").
+  local function gap(from, to)
+    local n = 1
+    for k = from, to do
+      local t = tokens[k]
+      if not FILLER[t] and not v.slots[t] and not v.slots[(t:gsub("s$", ""))] then n = n + 1 end
+    end
+    return n
+  end
   local function requestEndingBefore(i, within)
     local best
     for _, r in ipairs(obs.requests) do
-      if r.last and r.last < i and i - r.last <= within and (not best or r.last > best.last) then best = r end
+      if r.last and r.last < i and gap(r.last + 1, i - 1) <= within and (not best or r.last > best.last) then best = r end
     end
     return best
   end
@@ -259,7 +268,11 @@ function ChatParser:parse(message)
       end
     elseif t == "both" then
       local following = nextMeaningful(i)
-      if following == nil or isSlotWord(following) then n, target = 2, requestEndingBefore(i, 4) end
+      -- At the end after several enchants, "both" means the list, not two of the last one.
+      local trailingAfterList = following == nil and #obs.requests > 1
+      if (following == nil or isSlotWord(following)) and not trailingAfterList then
+        n, target = 2, requestEndingBefore(i, 4)
+      end
     elseif t == "twice" then
       n, target = 2, requestEndingBefore(i, 3)
     end

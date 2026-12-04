@@ -89,4 +89,7 @@ return {
   -- A count with a linked enchant
   { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
   { "LF |cffffd000|Henchant:20034|h[Enchant Weapon - Crusader]|h|r on both weapons", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "LF +9 stam on bracers x2", kind = "buyer", recipes = { "Enchant Bracer - Superior Stamina" }, quantities = { 2 } },
+  { "LF crusader on my sword x2", kind = "buyer", recipes = { "Enchant Weapon - Crusader" }, quantities = { 2 } },
+  { "lf 9 str bracers and 7 agi gloves, both", kind = "buyer", quantities = { 1, 1 } },
 }
