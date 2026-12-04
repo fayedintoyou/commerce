@@ -177,3 +177,46 @@ function WoW.enchantTradeItem(recipeId)
   end
   return nil
 end
+
+-- Adverts and links ----------------------------------------------------------------------------------
+
+--- The number of the joined channel whose name starts with `name` ("Trade" finds "Trade - City").
+function WoW.findChannel(name)
+  if not GetChannelList then return nil end
+  local list = { GetChannelList() }
+  local want = name:lower()
+  for i = 1, #list, 3 do
+    local id, channelName = list[i], list[i + 1]
+    if type(channelName) == "string" and channelName:lower():sub(1, #want) == want then return id end
+  end
+  return nil
+end
+
+--- Posts to a numbered channel. Only ever called from a click or a typed command (the game requires it).
+function WoW.postToChannel(message, channelId)
+  send(message, "CHANNEL", channelId)
+end
+
+function WoW.recipeLink(id)
+  if C_TradeSkillUI and C_TradeSkillUI.GetRecipeLink then
+    local link = C_TradeSkillUI.GetRecipeLink(id)
+    if link then return link end
+  end
+  if C_Spell and C_Spell.GetSpellLink then return C_Spell.GetSpellLink(id) end
+  if GetSpellLink then return GetSpellLink(id) end
+  return nil
+end
+
+--- A link to the whole profession, which others click to browse your recipes. Needs the window open.
+function WoW.professionLink()
+  if C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillListLink then return C_TradeSkillUI.GetTradeSkillListLink() end
+  return nil
+end
+
+--- Puts text (usually a link) into the chat box, opening it if needed.
+function WoW.insertIntoChat(text)
+  local insert = ChatEdit_InsertLink or (ChatFrameUtil and ChatFrameUtil.InsertLink)
+  if insert and insert(text) then return end
+  local open = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
+  if open then open(text) end
+end

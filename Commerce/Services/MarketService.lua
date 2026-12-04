@@ -105,6 +105,26 @@ function MarketService:demand(now, seconds)
   return list, hours
 end
 
+--- How many different enchanters advertised each enchant over the last `seconds`: the competition.
+function MarketService:competition(now, seconds)
+  local sellers = {}
+  for _, o in ipairs(self.market.observations) do
+    if o.kind == "seller" and now - o.t <= seconds then
+      for _, id in ipairs(o.ids) do
+        sellers[id] = sellers[id] or {}
+        sellers[id][o.sender] = true
+      end
+    end
+  end
+  local counts = {}
+  for id, set in pairs(sellers) do
+    local n = 0
+    for _ in pairs(set) do n = n + 1 end
+    counts[id] = n
+  end
+  return counts
+end
+
 --- Drops what is older than the retention settings, and caps the raw observation list.
 function MarketService:prune(now)
   local m, s = self.market, self.settings

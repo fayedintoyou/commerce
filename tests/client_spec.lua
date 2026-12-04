@@ -46,7 +46,12 @@ local function fakeClient()
     GetBaseProfessionInfo = function() return { professionID = 333 } end,
     GetRecipeInfo = function(id) return { learned = id == 20034 or id == 13945 } end,
     CraftRecipe = function(id) table.insert(calls.crafted, id) end,
+    GetRecipeLink = function(id) return "|cffffd000|Henchant:" .. id .. "|h[Enchant " .. id .. "]|h|r" end,
+    GetTradeSkillListLink = function() return "|cffffd000|Htrade:Player-1:333|h[Enchanting]|h|r" end,
   }
+  G.GetChannelList = function() return 1, "General - Orgrimmar", false, 2, "Trade - City", false end
+  calls.chatBox = {}
+  G.ChatEdit_InsertLink = function(text) table.insert(calls.chatBox, text) return true end
   G.ClickTargetTradeButton = function(slot) table.insert(calls.tradeClicks, slot) end
   G.TRADE_ENCHANT_SLOT = 7
   G.ERR_TRADE_COMPLETE = "Trade complete."
@@ -302,5 +307,31 @@ describe("in a fake client", function()
     eq(#a.app.leads:open(), 0, "and their lead stays with the order")
     fire("CHAT_MSG_CHANNEL", "also need 9 stam bracers", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")
     eq(#a.app.leads:open(), 1, "a new ask shows again")
+  end)
+
+  it("posts the advert to Trade from the Advert tab, with pins first", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")       -- knows Crusader and Greater Stamina bracer (see GetRecipeInfo above)
+    G.SlashCmdList.COMMERCE("pin 7 stam bracer")
+    G.SlashCmdList.COMMERCE("ad best")
+    G.SlashCmdList.COMMERCE("ad")
+    eq(a.Live.tab, "advert")
+    a.Live.advert.post.scripts.OnClick(a.Live.advert.post)
+    eq(calls.whispers[1], { 2, "Enchanter LFW: +7 Stam Bracer, Crusader /w me!", "CHANNEL" })
+    truthy(a.app.db.settings.adPosted, "remembers when")
+    G.SlashCmdList.COMMERCE("ad channel LookingForGroup")
+    G.SlashCmdList.COMMERCE("ad post")
+    eq(#calls.whispers, 1, "not in that channel: nothing sent")
+  end)
+
+  it("links an enchant or the whole book into the chat box", function()
+    local G, a, calls, fire = fakeClient()
+    fire("ADDON_LOADED", "Commerce")
+    fire("PLAYER_LOGIN")
+    G.SlashCmdList.COMMERCE("link crusader")
+    G.SlashCmdList.COMMERCE("book")
+    G.SlashCmdList.COMMERCE("link nothing like this")
+    eq(calls.chatBox, { "|cffffd000|Henchant:20034|h[Enchant 20034]|h|r", "|cffffd000|Htrade:Player-1:333|h[Enchanting]|h|r" })
   end)
 end)
