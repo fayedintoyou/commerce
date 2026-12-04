@@ -15,7 +15,7 @@ end
 
 local function bucket(map, key)
   local b = map[key]
-  if not b then b = { demand = {}, unresolved = 0, adverts = 0, customers = {}, sellers = {} } map[key] = b end
+  if not b then b = { demand = {}, unresolved = 0, adverts = 0, customers = {} } map[key] = b end
   return b
 end
 
@@ -42,15 +42,14 @@ function MarketService:record(sender, channel, obs, now)
 
   local hour, day = bucket(m.hourly, math.floor(now / HOUR)), bucket(m.daily, math.floor(now / DAY))
   if obs.kind == "seller" then
-    for _, b in ipairs({ hour, day }) do
-      b.adverts = b.adverts + 1
-      -- Who advertised each enchant, kept with the buckets so competition covers as long as demand does.
-      b.sellers = b.sellers or {}
-      for _, r in ipairs(obs.requests) do
-        if r.recipeId then
-          b.sellers[r.recipeId] = b.sellers[r.recipeId] or {}
-          b.sellers[r.recipeId][sender] = true
-        end
+    hour.adverts, day.adverts = hour.adverts + 1, day.adverts + 1
+    -- Who advertised each enchant, kept in the hourly bucket (30 days, like demand). Daily buckets don't
+    -- keep names: nothing reads them, and 180 days of them would bloat the saved data.
+    hour.sellers = hour.sellers or {}
+    for _, r in ipairs(obs.requests) do
+      if r.recipeId then
+        hour.sellers[r.recipeId] = hour.sellers[r.recipeId] or {}
+        hour.sellers[r.recipeId][sender] = true
       end
     end
     return false
@@ -120,11 +119,23 @@ end
 function MarketService:competition(now, seconds)
   local from = math.floor((now - seconds) / HOUR)
   local sellers = {}
+  local function add(id, name)
+    sellers[id] = sellers[id] or {}
+    sellers[id][name] = true
+  end
+  local olderHours = {} -- hours saved before buckets kept seller names: read those from observations
   for key, b in pairs(self.market.hourly) do
     if key >= from then
+      if b.adverts > 0 and not b.sellers then olderHours[key] = true end
       for id, names in pairs(b.sellers or {}) do
-        sellers[id] = sellers[id] or {}
-        for name in pairs(names) do sellers[id][name] = true end
+        for name in pairs(names) do add(id, name) end
+      end
+    end
+  end
+  if next(olderHours) then
+    for _, o in ipairs(self.market.observations) do
+      if o.kind == "seller" and olderHours[math.floor(o.t / HOUR)] then
+        for _, id in ipairs(o.ids) do add(id, o.sender) end
       end
     end
   end

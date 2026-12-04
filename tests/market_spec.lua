@@ -49,4 +49,17 @@ describe("the market report", function()
     for _, row in ipairs(r.rows) do if row.recipeId == CRUSADER then crusader = row end end
     eq(crusader.sellers, 2, "both enchanters in the month")
   end)
+
+  it("keeps seller names only in hourly buckets", function()
+    local market = setup()
+    say(market, "S1", "WTS enchants: crusader, fiery", 0)
+    for _, b in pairs(market.market.daily) do eq(next(b.sellers or {}), nil, "no seller names in daily buckets") end
+  end)
+
+  it("still counts sellers from before buckets kept them", function()
+    local market = setup()
+    say(market, "S1", "WTS enchants: crusader, fiery", 0)
+    for _, b in pairs(market.market.hourly) do b.sellers = nil end -- saved by an older version
+    eq(market:competition(3600, 86400)[CRUSADER], 1)
+  end)
 end)

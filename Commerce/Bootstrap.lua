@@ -219,7 +219,7 @@ function app:onChat(event, text, sender, _, _, _, _, _, _, channelName)
   local channel = WoW.CHAT_EVENTS[event]
   if channel == "channel" then channel = (channelName and channelName ~= "" and channelName) or "Channel" end
   self.market:record(sender, channel, obs, now)
-  self.bus:emit("MarketChanged")
+  if obs.kind == "buyer" or obs.kind == "seller" then self.bus:emit("MarketChanged") end
   local lead, isNew = self.leads:observe(sender, channel, text, obs, now)
   if lead and isNew and shouldAlert(settings, event) then
     if settings.sound then WoW.alert() end

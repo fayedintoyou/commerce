@@ -36,9 +36,14 @@ function Market:init(app)
   self.period, self.filter, self.page = "week", "all", 1
   -- New asks and adverts show while the window is open (at most once a second).
   app.bus:on("MarketChanged", function()
+    if not self.frame or not self.frame:IsShown() then return end
     local now = app.now()
-    if self.lastRefresh and now - self.lastRefresh < 1 then return end
-    self:refresh()
+    if not self.lastRefresh or now - self.lastRefresh >= 1 then return self:refresh() end
+    -- Throttled: catch up a second later so the last ask of a burst still shows.
+    if not self.pending and C_Timer and C_Timer.After then
+      self.pending = true
+      C_Timer.After(1, function() self.pending = false self:refresh() end)
+    end
   end)
   app.bus:on("KnowledgeChanged", function() self:refresh() end)
 end
