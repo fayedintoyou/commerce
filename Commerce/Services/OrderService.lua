@@ -94,20 +94,30 @@ end
 
 --- An order from a lead: the enchants it settled on (its first choice where unsure).
 --- If they already have an open order, the lead's enchants not yet in it are added to it.
+--- A lead asking for two of an enchant ("crusader on both weapons") makes two lines.
 function OrderService:fromLead(lead, now)
-  local ids = {}
+  local wanted, order = {}, {}
   for _, r in ipairs(lead.requests) do
     local id = r.recipeId or (r.candidates and r.candidates[1])
-    if id then table.insert(ids, id) end
+    if id then
+      if not wanted[id] then table.insert(order, id) end
+      wanted[id] = math.max(wanted[id] or 0, r.quantity or 1)
+    end
   end
   local materials = lead.materials == "enchanter" and "enchanter" or "customer"
   local existing = self:openFor(lead.sender)
-  if not existing then return self:create(lead.sender, ids, materials, now, lead.id) end
+  if not existing then
+    local ids = {}
+    for _, id in ipairs(order) do
+      for _ = 1, wanted[id] do table.insert(ids, id) end
+    end
+    return self:create(lead.sender, ids, materials, now, lead.id)
+  end
+  -- Add only what the open order doesn't already have enough of.
   local have = {}
-  for _, line in ipairs(existing.lines) do have[line.recipeId] = true end
-  for _, id in ipairs(ids) do
-    if not have[id] then
-      have[id] = true
+  for _, line in ipairs(existing.lines) do have[line.recipeId] = (have[line.recipeId] or 0) + 1 end
+  for _, id in ipairs(order) do
+    for _ = (have[id] or 0) + 1, wanted[id] do
       table.insert(existing.lines, newLine(self, id, materials))
     end
   end

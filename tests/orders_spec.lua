@@ -342,3 +342,28 @@ describe("a tip on an order whose quote becomes unknown", function()
     eq(market.customers.G.completed, 0)
   end)
 end)
+
+describe("quantities", function()
+  local function setup2()
+    local db = ns.Database.load(nil)
+    db.settings.fees = { [CRUSADER] = 50000 }
+    local market = ns.Database.market(db, "X")
+    return ns.OrderService.new(market, enchanting.index, ns.EventBus.new(), db.settings), market, db
+  end
+
+  it("make one order line per enchant asked for", function()
+    local orders = setup2()
+    local order = orders:fromLead({ id = 1, sender = "G", requests = { { recipeId = CRUSADER, quantity = 2 } } }, 0)
+    eq(#order.lines, 2)
+    eq(orders:quote(order).total, 100000)
+  end)
+
+  it("top up an open order to the count asked for, without doubling", function()
+    local orders = setup2()
+    local order = orders:create("G", { CRUSADER }, "customer", 0)
+    orders:fromLead({ id = 2, sender = "G", requests = { { recipeId = CRUSADER, quantity = 2 } } }, 1)
+    eq(#order.lines, 2, "a second Crusader for the other weapon")
+    orders:fromLead({ id = 2, sender = "G", requests = { { recipeId = CRUSADER, quantity = 2 } } }, 2)
+    eq(#order.lines, 2, "clicking again adds nothing")
+  end)
+end)

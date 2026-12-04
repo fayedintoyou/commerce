@@ -90,6 +90,14 @@ local ASKING = {
   ["any enchanter"] = true, ["any ench"] = true, ["any chanters"] = true, ["anyone wts"] = true,
 }
 
+-- Words that don't separate an enchant from its slot.
+local FILLER = { on = true, a = true, an = true, my = true, the = true, ["for"] = true, to = true, of = true,
+  pair = true, set = true, new = true, ["in"] = true }
+
+-- Words that mean two of something: "crusader on both weapons". Not "pair" (a pair of gloves is one
+-- enchant) or "two" ("two hand" is a slot).
+local QUANTITY_WORDS = { both = 2, twice = 2, dual = 2 }
+
 local function hasPhrase(tokens, set)
   for i = 1, #tokens do
     for len = 3, 1, -1 do
@@ -164,7 +172,13 @@ function ChatParser:parse(message)
   for _, e in ipairs(effects) do
     local best, bestDistance
     for _, s in ipairs(slots) do
-      local distance = s.at < e.at and (e.at - (s.at + s.len - 1)) or (s.at - (e.at + e.len - 1))
+      -- Words between them, not counting filler: "+7 agi on a pair of gloves" is close.
+      local from, to
+      if s.at < e.at then from, to = s.at + s.len, e.at - 1 else from, to = e.at + e.len, s.at - 1 end
+      local distance = 1
+      for k = from, to do
+        if not FILLER[tokens[k]] then distance = distance + 1 end
+      end
       if distance <= 3 and (not bestDistance or distance < bestDistance) then
         -- Prefer a slot this effect exists on: "neck sp boots speed" pairs sp with neck, not boots.
         local candidates = index:resolve({ stem = e.value, slot = s.value })
@@ -186,7 +200,7 @@ function ChatParser:parse(message)
       for _, r in ipairs(candidates) do table.insert(ids, r.id) end
       table.insert(obs.requests, {
         recipeId = confidence ~= "low" and ids[1] or nil, candidates = ids, confidence = confidence,
-        slot = candidates[1].slot, stem = e.value, amount = amount,
+        slot = candidates[1].slot, stem = e.value, amount = amount, at = e.at,
       })
     end
   end
@@ -199,11 +213,36 @@ function ChatParser:parse(message)
     if not usedSlot[s] then table.insert(slotOnly, s.value) end
   end
 
-  -- Same enchant twice ("crusader ... crusader both weapons") counts once.
+  -- How many of an enchant: "crusader x2", "2x crusader", "both weapons". Each count goes to the nearest
+  -- request within a few words.
+  local counts = {}
+  for i, t in ipairs(tokens) do
+    local n = tonumber(t:match("^x(%d+)$") or "")
+    if not n and t == "x" then n = tonumber(tokens[i - 1] or "") or tonumber(tokens[i + 1] or "") end
+    if not n and QUANTITY_WORDS[t] then n = QUANTITY_WORDS[t] end
+    if n and n >= 2 and n <= 10 then table.insert(counts, { at = i, n = n }) end
+  end
+  for _, c in ipairs(counts) do
+    local best, bestDistance
+    for _, r in ipairs(obs.requests) do
+      if r.at then
+        local distance = math.abs(r.at - c.at)
+        if distance <= 4 and (not bestDistance or distance < bestDistance) then best, bestDistance = r, distance end
+      end
+    end
+    if best then best.quantity = c.n end
+  end
+
+  -- Same enchant twice ("crusader ... crusader both weapons") counts once, keeping the larger count.
   local seen, unique = {}, {}
   for _, r in ipairs(obs.requests) do
     local key = r.recipeId or (r.stem .. ":" .. (r.slot or "?"))
-    if not seen[key] then seen[key] = true table.insert(unique, r) end
+    if not seen[key] then
+      seen[key] = r
+      table.insert(unique, r)
+    elseif (r.quantity or 1) > (seen[key].quantity or 1) then
+      seen[key].quantity = r.quantity
+    end
   end
   obs.requests = unique
 

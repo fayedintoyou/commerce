@@ -423,6 +423,10 @@ describe("in a fake client", function()
     local buttons = a.Live.rows[1].buttons
     buttons[2].scripts.OnClick(buttons[2])
     eq(calls.whispers[1][2], "Hi! I can do Weapon - Crusader (5g). Want an invite?")
+    fire("CHAT_MSG_CHANNEL", "LF crusader on both weapons", "Twohander-LavaLash", "", "", "", "", 0, 2, "Trade")
+    local lead2 = a.app.leads:findOpen("Twohander-LavaLash", a.app.now())
+    a.app:whisper(lead2)
+    eq(calls.whispers[2][2], "Hi! I can do Weapon - Crusader x2 (5g each). Want an invite?")
 
     G.tradeWindow.partner = "Grimwalker"
     fire("TRADE_SHOW")

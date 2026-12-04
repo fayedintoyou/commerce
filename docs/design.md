@@ -59,6 +59,10 @@ and `RecipeIndex` narrows the candidates:
 - **medium**: several fit ("stam bracers"); the biggest is shown first, with a "?"
 - **low**: no slot and no unique name; recorded, not shown as an enchant
 
+Quantities: "crusader x2", "2x crusader" and "both weapons" give a request a count, which becomes that many
+order lines. "Pair" and "two" don't count ("a pair of gloves", "two hand"). Filler words ("on a pair of")
+don't count against the three-word distance between an effect and its slot.
+
 Message kinds: `buyer`, `seller` (adverts and enchanters' lists), `recipe_sale` / `recipe_wanted` (formulas,
 not services), `mention`, `none`. "Anyone selling crusader?" is a buyer. Every misread found in the game
 becomes a line in `tests/fixtures/chat.lua`.
