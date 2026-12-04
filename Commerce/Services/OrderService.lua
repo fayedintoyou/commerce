@@ -25,8 +25,26 @@ function OrderService:feeFor(recipeId)
 end
 
 -- A line keeps the fee it was quoted at: changing a fee later doesn't change existing orders.
+-- Materials the enchanter brings are priced when the line is made too, if a price is known then.
 local function newLine(self, recipeId, materials)
-  return { recipeId = recipeId, materials = materials or "customer", done = false, feeCopper = self:feeFor(recipeId) }
+  materials = materials or "customer"
+  return { recipeId = recipeId, materials = materials, done = false, feeCopper = self:feeFor(recipeId),
+    materialsCopper = materials == "enchanter" and self.materialsCost(recipeId) or nil }
+end
+
+--- Sets the order's tip from what's been paid against the quote, plus tips after it finished, and moves the
+--- customer's tip total by the change. Returns the change. Called whenever payment or the quote changes, so
+--- change handed back or an enchant added later corrects it.
+function OrderService:settleTip(order)
+  local quoted = self:quote(order).total
+  local tip = (quoted and math.max(0, order.paidCopper - quoted) or 0) + (order.lateTipCopper or 0)
+  local change = tip - (order.tipCopper or 0)
+  order.tipCopper = tip > 0 and tip or nil
+  if change ~= 0 then
+    local customer = self.market.customers[order.customer]
+    if customer then customer.tipCopper = (customer.tipCopper or 0) + change end
+  end
+  return change
 end
 
 --- What the order costs the customer: fees, plus materials for the lines the enchanter supplies.
@@ -37,7 +55,7 @@ function OrderService:quote(order)
   for _, line in ipairs(order.lines) do
     if line.feeCopper then fees = fees + line.feeCopper else missing = missing + 1 end
     if line.materials == "enchanter" and materials then
-      local cost = self.materialsCost(line.recipeId)
+      local cost = line.materialsCopper or self.materialsCost(line.recipeId)
       materials = cost and (materials + cost) or nil
     end
   end
@@ -93,6 +111,7 @@ function OrderService:fromLead(lead, now)
       table.insert(existing.lines, newLine(self, id, materials))
     end
   end
+  self:settleTip(existing)
   existing.updated = now
   self.bus:emit("OrdersChanged")
   return existing
@@ -124,12 +143,14 @@ end
 
 function OrderService:addLine(order, recipeId, materials, now)
   table.insert(order.lines, newLine(self, recipeId, materials))
+  self:settleTip(order)
   order.updated = now
   self.bus:emit("OrdersChanged")
 end
 
 function OrderService:removeLine(order, position, now)
   table.remove(order.lines, position)
+  self:settleTip(order)
   order.updated = now
   self.bus:emit("OrdersChanged")
 end
@@ -154,11 +175,22 @@ end
 
 function OrderService:setMaterials(order, position, materials, now)
   order.lines[position].materials = materials
+  order.lines[position].materialsCopper = materials == "enchanter" and self.materialsCost(order.lines[position].recipeId) or nil
+  self:settleTip(order)
   order.updated = now
   self.bus:emit("OrdersChanged")
 end
 
+--- An order is done: counted on the customer, who becomes a regular.
+function OrderService:markCompleted(order)
+  if order.status == "completed" then return end
+  order.status = "completed"
+  local customer = self.market.customers[order.customer]
+  if customer then customer.completed = (customer.completed or 0) + 1 end
+end
+
 function OrderService:close(order, status, now)
+  if status == "completed" then self:markCompleted(order) end
   order.status, order.updated = status, now
   self.bus:emit("OrdersChanged")
 end
@@ -234,24 +266,10 @@ function OrderService:applyTrade(trade, now)
   end
 
   local net = tx.receivedCopper - tx.givenCopper
-  -- What part of this payment is a tip: all of it after the order was finished, or whatever goes beyond
-  -- the quote (when the quote is known).
-  local tipCopper = 0
+  -- Plain gold soon after an order finished is all tip.
   if tipFor then
-    tipCopper = net
-  elseif order and net > 0 then
-    local quoted = self:quote(order).total
-    if quoted then
-      local due = math.max(0, quoted - order.paidCopper)
-      tipCopper = math.max(0, net - due)
-    end
-  end
-  tx.tipCopper = tipCopper
-  if tipCopper ~= 0 then
-    local target = tipFor or order
-    target.tipCopper = (target.tipCopper or 0) + tipCopper
-    local customer = self.market.customers[trade.partner]
-    customer.tipCopper = (customer.tipCopper or 0) + tipCopper
+    tipFor.lateTipCopper = (tipFor.lateTipCopper or 0) + net
+    tx.tipCopper = self:settleTip(tipFor)
   end
   if order then
     for itemId, count in pairs(tx.itemsIn) do
@@ -267,11 +285,13 @@ function OrderService:applyTrade(trade, now)
       end
     end
     order.paidCopper = order.paidCopper + tx.receivedCopper - tx.givenCopper
+    -- Whatever goes beyond the quote is a tip (and handing change back takes it back off).
+    tx.tipCopper = self:settleTip(order)
     table.insert(order.trades, tx.id)
     order.updated = now
     local allDone = #order.lines > 0
     for _, line in ipairs(order.lines) do if not line.done then allDone = false end end
-    if allDone and order.paidCopper > 0 then order.status = "completed" end
+    if allDone and order.paidCopper > 0 then self:markCompleted(order) end
   end
   self.bus:emit("OrdersChanged")
   self.bus:emit("TradeRecorded", tx, order)

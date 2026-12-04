@@ -33,6 +33,7 @@ function Customers:init(app)
   self.app = app
   self.sort, self.page = "spent", 1
   app.bus:on("OrdersChanged", function() self:refresh() end)
+  app.bus:on("CustomersChanged", function() self:refresh() end)
 end
 
 --- Customers sorted for the window: only people who've done business (an order, or money spent).
@@ -182,7 +183,7 @@ function Customers:refresh()
   local spent, tips, regulars = 0, 0, 0
   for _, c in ipairs(list) do
     spent, tips = spent + c.spentCopper, tips + (c.tipCopper or 0)
-    if c.orders > 1 then regulars = regulars + 1 end
+    if (c.completed or 0) > 1 then regulars = regulars + 1 end
   end
   self.summary:SetText(string.format("%d customers · %d came back · %s spent · %s in tips",
     #list, regulars, Util.money(spent), Util.money(tips)))

@@ -156,3 +156,11 @@ describe("reading money", function()
     eq(m("abc"), nil) eq(m("5x"), nil) eq(m(""), nil)
   end)
 end)
+
+describe("reading money strictly", function()
+  it("refuses what isn't a gold amount", function()
+    local m = ns.Util.parseMoney
+    eq(m("inf"), nil) eq(m("1e3"), nil) eq(m("0x10"), nil) eq(m("5g5g"), nil) eq(m("nan"), nil)
+    eq(m(".5g"), 5000) eq(m("10s5c"), 1005) eq(m("1g 50s 3c"), 15003)
+  end)
+end)

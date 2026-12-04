@@ -413,6 +413,9 @@ describe("in a fake client", function()
     G.SlashCmdList.COMMERCE("fee 7 stam bracer 1g 50s")
     G.SlashCmdList.COMMERCE("fee crusader banana")   -- not money: refused, the 5g stays
     eq(a.app.db.settings.fees, { [20034] = 50000, [13945] = 15000 })
+    G.SlashCmdList.COMMERCE("fee bracer stam 9 5g")  -- the 9 belongs to the enchant: the price is 5g, not 95g
+    eq(a.app.db.settings.fees[13945], 50000)
+    G.SlashCmdList.COMMERCE("fee 7 stam bracer 1g 50s")
     G.SlashCmdList.COMMERCE("fees")
 
     fire("CHAT_MSG_CHANNEL", "LF ench crusader my mats", "Grimwalker-LavaLash", "", "", "", "", 0, 2, "Trade")

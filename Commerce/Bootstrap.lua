@@ -427,12 +427,16 @@ local function command(input)
     app:linkBook()
   elseif word == "fee" then
     -- "/cm fee crusader 5g", "/cm fee 9 stam bracer 1g 50s", "/cm fee crusader off"
-    local what, amount = rest:match("^(.-)%s+(%S+%s+%S+)$")
-    local copper = amount and Util.parseMoney(amount)
-    if not copper then
+    -- The price is the last word, or the last two when both carry a unit ("1g 50s"); a bare number before
+    -- it belongs to the enchant ("bracer stam 9 5g").
+    local what, first, second = rest:match("^(.-)%s+(%S+)%s+(%S+)$")
+    local amount, copper
+    if first and Util.isMoneyWord(first) and Util.isMoneyWord(second) then
+      amount = first .. " " .. second
+    else
       what, amount = rest:match("^(.-)%s+(%S+)$")
-      copper = amount and Util.parseMoney(amount)
     end
+    copper = amount and Util.parseMoney(amount)
     local off = amount and amount:lower() == "off"
     local recipe = what and what ~= "" and app:findEnchant(what)
     if not recipe or not (copper or off) then
@@ -456,6 +460,7 @@ local function command(input)
     local customer = name and app:findCustomer(name)
     if not customer then return WoW.print("No customer called " .. (name or "?") .. ".") end
     customer.note = text ~= "" and text or nil
+    app.bus:emit("CustomersChanged")
     WoW.print(Util.shortName(customer.name) .. (customer.note and (": " .. customer.note) or ": note cleared."))
   elseif word == "orders" then
     ns.Live:show()
