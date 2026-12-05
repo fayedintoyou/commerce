@@ -21,6 +21,13 @@ Professions\Enchanting\Vocabulary.lua
 Professions\RecipeIndex.lua
 Professions\Registry.lua
 Adapters\WoW\Client.lua
+Adapters\WoW\Chat.lua
+Adapters\WoW\Party.lua
+Adapters\WoW\Trade.lua
+Adapters\WoW\TradeSkill.lua
+Adapters\WoW\Items.lua
+Adapters\WoW\Merchant.lua
+Adapters\WoW\Auctionator.lua
 Core\UI\Minimap.lua
 
 # Area: services (leads, orders, trades, adverts, customers, the demand market).
