@@ -7,31 +7,61 @@
 ## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\Trade_Engraving
 
+# Each block belongs to one area; add your lines inside your own block. Pure files (no game calls) come
+# before the files that use the game. See AGENTS.md, "Working in parallel".
+
+# Core: the shared kernel. Changes here land first, as their own small pull request.
 Core\Util.lua
 Core\EventBus.lua
+Core\Modules.lua
 Core\Database.lua
+Core\App.lua
 Professions\Enchanting\Catalog.lua
 Professions\Enchanting\Vocabulary.lua
+Professions\RecipeIndex.lua
 Professions\Registry.lua
-Services\RecipeIndex.lua
-Services\ChatParser.lua
-Services\LeadService.lua
-Services\MarketService.lua
-Services\OrderService.lua
-Services\TradeService.lua
-Services\AdvertService.lua
-Services\PriceService.lua
-Services\Disenchant.lua
-Services\RecipeBook.lua
-Services\CraftService.lua
-Adapters\WoW.lua
-UI\Live.lua
-UI\TradeBar.lua
-UI\Market.lua
-UI\Customers.lua
-UI\CraftBlock.lua
-UI\Recipes.lua
-UI\Minimap.lua
-UI\ItemTooltip.lua
-App\Crafting.lua
+Adapters\WoW\Client.lua
+Adapters\WoW\Chat.lua
+Adapters\WoW\Party.lua
+Adapters\WoW\Trade.lua
+Adapters\WoW\TradeSkill.lua
+Adapters\WoW\Items.lua
+Adapters\WoW\Merchant.lua
+Adapters\WoW\Auctionator.lua
+Core\UI\Minimap.lua
+
+# Area: services (leads, orders, trades, adverts, customers, the demand market).
+Areas\Services\Data.lua
+Areas\Services\Domain\ChatParser.lua
+Areas\Services\Domain\LeadService.lua
+Areas\Services\Domain\MarketService.lua
+Areas\Services\Domain\OrderService.lua
+Areas\Services\Domain\TradeService.lua
+Areas\Services\Domain\AdvertService.lua
+Areas\Services\UI\Live.lua
+Areas\Services\UI\LeadsTab.lua
+Areas\Services\UI\OrdersTab.lua
+Areas\Services\UI\AdvertTab.lua
+Areas\Services\UI\TradeBar.lua
+Areas\Services\UI\Market.lua
+Areas\Services\UI\Customers.lua
+Areas\Services\App\Leads.lua
+Areas\Services\App\Orders.lua
+Areas\Services\App\Adverts.lua
+Areas\Services\App\Market.lua
+Areas\Services\App\Customers.lua
+Areas\Services\App\Help.lua
+
+# Area: crafting (prices, recipes, craft profit, disenchanting).
+Areas\Crafting\Data.lua
+Areas\Crafting\Domain\PriceService.lua
+Areas\Crafting\Domain\Disenchant.lua
+Areas\Crafting\Domain\RecipeBook.lua
+Areas\Crafting\Domain\CraftService.lua
+Areas\Crafting\UI\CraftBlock.lua
+Areas\Crafting\UI\Recipes.lua
+Areas\Crafting\UI\ItemTooltip.lua
+Areas\Crafting\App\Crafting.lua
+
+# Last: starts whatever registered itself above.
 Bootstrap.lua

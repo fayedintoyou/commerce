@@ -1,5 +1,5 @@
 -- Commerce's own events, so services and UI don't call each other directly.
--- Names in use: "LeadAdded", "LeadUpdated", "LeadsChanged", "KnowledgeChanged", "AvailabilityChanged".
+-- It's also how areas talk to each other. The names in use are listed in docs/design.md, "Areas".
 local _, ns = ...
 local EventBus = {}
 EventBus.__index = EventBus

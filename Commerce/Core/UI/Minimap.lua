@@ -1,6 +1,8 @@
--- A button on the minimap's edge, made without a library: left-click opens the Recipes window, right-click
--- the live feed; shift-drag moves it round the edge. /cm minimap (or the Recipes window) hides it.
+-- A button on the minimap's edge, made without a library. What a click opens isn't decided here: an area
+-- registers a window with `minimap = "LeftButton"` (or "RightButton") and a `minimapTip` line
+-- (Core/Modules.lua). Shift-drag moves it round the edge; /cm minimap hides it.
 local _, ns = ...
+local core = ns.Modules:area("core")
 
 local Minimap_ = {}
 ns.Minimap = Minimap_
@@ -18,6 +20,13 @@ function Minimap_:place()
   local radius = ((Minimap.GetWidth and Minimap:GetWidth()) or 140) / 2 + 10
   self.button:ClearAllPoints()
   self.button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+end
+
+-- The window registered for a mouse button, if any area brought one.
+local function windowFor(mouse)
+  for _, window in ipairs(ns.Modules:windows()) do
+    if window.minimap == mouse then return window end
+  end
 end
 
 function Minimap_:build()
@@ -42,13 +51,16 @@ function Minimap_:build()
   icon:SetTexture("Interface\\Icons\\Trade_Engraving")
   b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   b:SetScript("OnClick", function(_, mouse)
-    if mouse == "RightButton" then ns.Live:toggle() else ns.Recipes:toggle() end
+    local window = windowFor(mouse == "RightButton" and "RightButton" or "LeftButton")
+    if window then window.toggle() end
   end)
   b:SetScript("OnEnter", function(btn)
     GameTooltip:SetOwner(btn, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Commerce")
-    GameTooltip:AddLine("Left-click: your recipes by profit", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: the live feed", 1, 1, 1)
+    for _, mouse in ipairs({ "LeftButton", "RightButton" }) do
+      local window = windowFor(mouse)
+      if window and window.minimapTip then GameTooltip:AddLine(window.minimapTip, 1, 1, 1) end
+    end
     GameTooltip:AddLine("Shift-drag: move this button", 0.7, 0.7, 0.7)
     GameTooltip:Show()
   end)
@@ -72,3 +84,11 @@ function Minimap_:update()
   if on and not self.button then self:build() end
   if self.button then self.button:SetShown(on and true or false) end
 end
+
+core:start(function(app) Minimap_:init(app) end)
+
+core:command("minimap", function(app)
+  app.db.settings.minimapButton = not app.db.settings.minimapButton
+  ns.WoW.print("Minimap button" .. (app.db.settings.minimapButton and " on." or " off."))
+  app.bus:emit("CraftSettingsChanged")
+end)

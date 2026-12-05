@@ -1,7 +1,8 @@
--- A small test runner, so the core runs outside the game with nothing but LuaJIT (Lua 5.1, like WoW).
+-- A small test runner, so the addon runs outside the game with nothing but LuaJIT (Lua 5.1, like WoW).
 -- Run from the repo root: luajit tests/run.lua [pattern]
 -- Loads the addon's pure files in .toc order into one namespace, as the client does, then every
--- tests/*_spec.lua.
+-- tests/<area>/*_spec.lua. Specs that need the whole addon, game calls and all, load it into a fake client
+-- themselves (tests/support/fake_client.lua).
 
 package.path = "./tests/?.lua;" .. package.path
 
@@ -11,12 +12,17 @@ local function loadAddonFile(path)
   chunk("Commerce", ns)
 end
 
--- Files that touch the game (Adapters/, UI/, App/, Bootstrap.lua) are left out: tests give services fakes instead.
+-- Files that touch the game (anything under a folder called Adapters, UI or App, and Bootstrap.lua) are left
+-- out: tests give services fakes instead.
 for line in io.lines("Commerce/Commerce.toc") do
   local path = line:match("^%s*([^#%s][^%s]*%.lua)%s*$")
   if path then
     path = path:gsub("\\", "/")
-    if not path:match("^Adapters/") and not path:match("^UI/") and not path:match("^App/") and path ~= "Bootstrap.lua" then
+    local game = path == "Bootstrap.lua"
+    for folder in path:gmatch("([^/]+)/") do
+      if folder == "Adapters" or folder == "UI" or folder == "App" then game = true end
+    end
+    if not game then
       loadAddonFile(path)
     end
   end
@@ -74,7 +80,7 @@ function _G.truthy(value, what)
   if not value then error((what or "value") .. " should be true", 2) end
 end
 
-local specs = io.popen("ls tests/*_spec.lua"):read("*a")
+local specs = io.popen("ls tests/*/*_spec.lua"):read("*a")
 for file in specs:gmatch("[^\n]+") do
   dofile(file)
 end
