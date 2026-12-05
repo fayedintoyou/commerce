@@ -47,7 +47,8 @@ whisper them in one click. It also counts what your market asks for, even when y
 It reads Trade, General and other channels, plus say, yell, whispers and guild chat. Adverts, recipe sales
 and unrelated chat are left out. Nothing is sent without your click unless you turn on an optional feature.
 
-Market data and cooldowns are next: see [docs/design.md](docs/design.md).
+Market data and cooldowns are next: see [docs/design.md](docs/design.md), and
+[docs/services.md](docs/services.md) and [docs/crafting.md](docs/crafting.md) for each half of the addon.
 
 ## Install
 
@@ -56,6 +57,9 @@ Download the zip from a release (or CI), and unzip it into
 
 ## Develop
 
+- Layout: `Commerce/Areas/<Area>/` holds each area's services, wiring and windows, `Commerce/Core/` what
+  they share; an area registers its commands, events and windows itself. [AGENTS.md](AGENTS.md) has the
+  rules, and how two people work on it at once.
 - Tests: `luajit tests/run.lua` (LuaJIT is Lua 5.1, like the game). `luajit tests/run.lua crusader` runs
   matching tests only.
 - Package: `tools/package.sh [version]` writes `dist/Commerce-<version>.zip`.

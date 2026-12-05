@@ -1,6 +1,6 @@
 -- Reads one chat message and says what it is: someone wanting an enchant, an enchanter advertising, a recipe
 -- for sale, or nothing to do with enchanting. Deterministic and pure: no game API, so tests replay real
--- chat through it (tests/fixtures/chat.lua).
+-- chat through it (tests/services/fixtures/chat.lua).
 local _, ns = ...
 
 local ChatParser = {}

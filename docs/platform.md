@@ -67,14 +67,14 @@ unverified.
 | `GetMerchantNumItems`, `GetMerchantItemID`, `GetMerchantItemInfo` (price for the pack, then its size) or `C_MerchantFrame.GetItemInfo` | learned vendor prices | KorwinEconomy: works; what's charged includes the reputation discount |
 | `C_Item.GetItemInfo` (or `GetItemInfo`): 11th value the sell price, 12th the class | sale prices, disenchanting | unverified; nil until `GET_ITEM_INFO_RECEIVED` |
 | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ...)`, else `OnTooltipSetItem` | disenchant tooltip | KorwinEconomy: the processor works |
-| The disenchant table matches Forever | `Services/Disenchant.lua` | Classic's published rates, plus green weapons 21-30 giving Greater Magic Essence as seen in game; the rest unverified |
+| The disenchant table matches Forever | `Areas/Crafting/Domain/Disenchant.lua` | Classic's published rates, plus green weapons 21-30 giving Greater Magic Essence as seen in game; the rest unverified |
 | `GetRealmName()` names the realm | `WoW.marketKey`, `WoW.characterKey` (since 0.1) | KorwinEconomy reports it answering "" since 1.60.1.71037; if so every realm shares one market. Check with `/dump GetRealmName()` |
 
 ## Test in the game
 
 1. `/cm test` adds a fake lead from "Testbuyer". Open the feed with `/cm`.
 2. Open the Enchanting window, then `/cm sync`: it should report the recipes you know.
-3. In a capital city, watch for real requests in Trade. Anything misread goes in `tests/fixtures/chat.lua`.
+3. In a capital city, watch for real requests in Trade. Anything misread goes in `tests/services/fixtures/chat.lua`.
 4. Enter a dungeon and come out: `/cm market` hours should not count the time inside.
 5. With a friend (a trade needs a real player): they say "LF ench crusader my mats". Open Enchanting, trade them, click the enchant on the bar beside the trade window,
    both accept. `/cm orders` should show it done and paid, and `/cm ledger` the gold.

@@ -1,6 +1,6 @@
 -- How players write about enchants in chat: slot words, effect words and their shorthand.
 -- The chat parser reads requests through this table. When a request is misread, add the missing words
--- here and add the message to tests/fixtures/chat.lua.
+-- here and add the message to tests/services/fixtures/chat.lua.
 local _, ns = ...
 ns.Vocabularies = ns.Vocabularies or {}
 
