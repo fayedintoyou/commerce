@@ -39,6 +39,9 @@ Areas\Services\Domain\OrderService.lua
 Areas\Services\Domain\TradeService.lua
 Areas\Services\Domain\AdvertService.lua
 Areas\Services\UI\Live.lua
+Areas\Services\UI\LeadsTab.lua
+Areas\Services\UI\OrdersTab.lua
+Areas\Services\UI\AdvertTab.lua
 Areas\Services\UI\TradeBar.lua
 Areas\Services\UI\Market.lua
 Areas\Services\UI\Customers.lua
