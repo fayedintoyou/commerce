@@ -1,7 +1,8 @@
--- A small test runner, so the core runs outside the game with nothing but LuaJIT (Lua 5.1, like WoW).
+-- A small test runner, so the addon runs outside the game with nothing but LuaJIT (Lua 5.1, like WoW).
 -- Run from the repo root: luajit tests/run.lua [pattern]
 -- Loads the addon's pure files in .toc order into one namespace, as the client does, then every
--- tests/*_spec.lua.
+-- tests/<area>/*_spec.lua. Specs that need the whole addon, game calls and all, load it into a fake client
+-- themselves (tests/support/fake_client.lua).
 
 package.path = "./tests/?.lua;" .. package.path
 
@@ -11,7 +12,8 @@ local function loadAddonFile(path)
   chunk("Commerce", ns)
 end
 
--- Files that touch the game (Adapters/, UI/, App/, Bootstrap.lua) are left out: tests give services fakes instead.
+-- Files that touch the game (anything under a folder called Adapters, UI or App, and Bootstrap.lua) are left
+-- out: tests give services fakes instead.
 for line in io.lines("Commerce/Commerce.toc") do
   local path = line:match("^%s*([^#%s][^%s]*%.lua)%s*$")
   if path then
