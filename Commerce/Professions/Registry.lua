@@ -11,6 +11,8 @@ function Registry.get(id)
   local catalog, vocabulary = ns.Catalogs[id], ns.Vocabularies[id]
   if not catalog or not vocabulary then return nil end
   local index = ns.RecipeIndex.new(catalog, vocabulary)
-  built[id] = { id = id, catalog = catalog, vocabulary = vocabulary, index = index, parser = ns.ChatParser.new(index) }
+  -- The chat parser belongs to the services area; without that area there's no parser.
+  local parser = ns.ChatParser and ns.ChatParser.new(index) or nil
+  built[id] = { id = id, catalog = catalog, vocabulary = vocabulary, index = index, parser = parser }
   return built[id]
 end

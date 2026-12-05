@@ -1,34 +1,29 @@
 -- CommerceDB, the SavedVariables table. Account-wide, split by realm-and-faction (one market) and by
--- character (what each knows). Each schema change gets a numbered migration below; never edit an old one.
+-- character (what each knows). The market and character tables are shared containers: each area keeps its
+-- own tables inside them (Areas/<Area>/Data.lua says which) and leaves the others' alone.
+--
+-- Schema changes are numbered per area: db.schema = { core = n, services = n, crafting = n }. An area's
+-- list lives in its own Data.lua (`area:migration(n, fn)`, Core/Modules.lua), so two people adding a
+-- migration in different areas never claim the same number. Never edit an old migration.
 local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-Database.SCHEMA = 4
-
-Database.DEFAULTS = {
-  dedupeWindow = 15 * 60,     -- a repeat within this many seconds refreshes a lead instead of adding one
-  leadLifetime = 30 * 60,     -- a lead nobody acted on expires after this
-  keepObservations = 14 * 86400,
-  keepHourly = 30 * 86400,
-  keepDaily = 180 * 86400,
-  keepExpiredLeads = 7 * 86400,
-  maxObservations = 5000,
-  sound = true,
-  alertWhileClosed = true,    -- keep catching requests, with a sound, while the window is hidden
-  showUnresolved = true,      -- show "LF ench" with no enchant named
-  onlyKnown = false,          -- hide requests for enchants this character doesn't know
-  availability = "available", -- available, busy, away, guild, manual
-  orderFromTrade = true,      -- opening a trade with someone who asked starts their order
-  thankOnPayment = false,     -- whisper a thank-you when a customer pays (automatic: off until checked in game)
-  autoInvite = false,         -- invite someone with an open request who whispers "inv" (automatic: off until checked)
-  auctionCut = 0.05,          -- the auction house's cut of a sale (Blackwater's neutral house takes 0.15)
-  craftBlock = true,          -- profit lines under the selected recipe in the profession window
+local core = ns.Modules:area("core")
+core:defaults({
   minimapButton = true,
-  disenchantTooltip = false,  -- disenchant value and verdict on item tooltips
-}
+})
+-- Core's own migrations go here: core:migration(1, function(db) ... end)
 
-local migrations = {
+--- Each area's latest version, as of the last load: what a loaded db.schema equals.
+Database.SCHEMA = {}
+
+-- Before areas, saved data had one global version number. These are those migrations, frozen as they were
+-- at global version 4: data saved by any older release still runs through them once, then moves to the
+-- per-area versions. Nothing is ever added here.
+Database.LEGACY_SCHEMA = 4
+
+local LEGACY = {
   [1] = function(db)
     db.markets = db.markets or {}
     db.characters = db.characters or {}
@@ -66,37 +61,55 @@ local migrations = {
   end,
 }
 
---- Brings a saved table (or nil, on first run) up to the current schema and fills missing settings.
-function Database.load(saved)
+--- Brings a saved table (or nil, on first run) up to date and fills missing settings. Data from before
+--- areas (db.schema a number, or missing) first runs the rest of the global migrations; from there every
+--- area starts at version 0 and runs its own list. An area that isn't loaded keeps the version it had.
+--- @param modules the registry to read areas from; the addon's own when left out.
+function Database.load(saved, modules)
+  modules = modules or ns.Modules
   local db = saved or {}
-  db.schema = db.schema or 0
-  for version = db.schema + 1, Database.SCHEMA do
-    migrations[version](db)
-    db.schema = version
+  if type(db.schema) ~= "table" then
+    db.schema = db.schema or 0
+    for version = db.schema + 1, Database.LEGACY_SCHEMA do
+      LEGACY[version](db)
+      db.schema = version
+    end
+    db.schema = {}
   end
-  for key, value in pairs(Database.DEFAULTS) do
+  for _, area in ipairs(modules.areas) do
+    db.schema[area.name] = db.schema[area.name] or 0
+    for version = db.schema[area.name] + 1, #area.migrations do
+      area.migrations[version](db)
+      db.schema[area.name] = version
+    end
+  end
+  for key, value in pairs(modules:defaultSettings()) do
     if db.settings[key] == nil then db.settings[key] = value end
   end
+  if modules == ns.Modules then Database.SCHEMA = modules:versions() end
   return db
 end
 
---- One market: realm and faction share an auction house and a Trade channel.
-function Database.market(db, key)
+--- One market: realm and faction share an auction house and a Trade channel. Each area adds its tables.
+function Database.market(db, key, modules)
   local m = db.markets[key]
   if not m then
-    m = {
-      leads = {}, nextLead = 1, observations = {}, hourly = {}, daily = {}, coverage = {}, episodes = {},
-      orders = {}, nextOrder = 1, customers = {}, transactions = {}, priceOverrides = {},
-    }
+    m = {}
+    for _, area in ipairs((modules or ns.Modules).areas) do
+      for _, fill in ipairs(area.marketHooks) do fill(m) end
+    end
     db.markets[key] = m
   end
   return m
 end
 
-function Database.character(db, key)
+function Database.character(db, key, modules)
   local c = db.characters[key]
   if not c then
-    c = { known = {}, synced = nil, professions = {} }
+    c = {}
+    for _, area in ipairs((modules or ns.Modules).areas) do
+      for _, fill in ipairs(area.characterHooks) do fill(c) end
+    end
     db.characters[key] = c
   end
   return c
