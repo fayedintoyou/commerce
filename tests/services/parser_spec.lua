@@ -1,6 +1,6 @@
 local enchanting = ns.Registry.get("enchanting")
 local parser, index = enchanting.parser, enchanting.index
-local fixtures = dofile("tests/fixtures/chat.lua")
+local fixtures = dofile("tests/services/fixtures/chat.lua")
 
 local function names(obs)
   local list = {}

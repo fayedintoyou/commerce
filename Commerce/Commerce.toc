@@ -7,31 +7,37 @@
 ## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\Trade_Engraving
 
+# Core: the shared kernel. Changes here land first, as their own small pull request.
 Core\Util.lua
 Core\EventBus.lua
 Core\Database.lua
 Professions\Enchanting\Catalog.lua
 Professions\Enchanting\Vocabulary.lua
+Professions\RecipeIndex.lua
 Professions\Registry.lua
-Services\RecipeIndex.lua
-Services\ChatParser.lua
-Services\LeadService.lua
-Services\MarketService.lua
-Services\OrderService.lua
-Services\TradeService.lua
-Services\AdvertService.lua
-Services\PriceService.lua
-Services\Disenchant.lua
-Services\RecipeBook.lua
-Services\CraftService.lua
-Adapters\WoW.lua
-UI\Live.lua
-UI\TradeBar.lua
-UI\Market.lua
-UI\Customers.lua
-UI\CraftBlock.lua
-UI\Recipes.lua
-UI\Minimap.lua
-UI\ItemTooltip.lua
-App\Crafting.lua
+
+# Area: services. Pure files first (Domain), then the adapter-facing ones.
+Areas\Services\Domain\ChatParser.lua
+Areas\Services\Domain\LeadService.lua
+Areas\Services\Domain\MarketService.lua
+Areas\Services\Domain\OrderService.lua
+Areas\Services\Domain\TradeService.lua
+Areas\Services\Domain\AdvertService.lua
+
+# Area: crafting.
+Areas\Crafting\Domain\PriceService.lua
+Areas\Crafting\Domain\Disenchant.lua
+Areas\Crafting\Domain\RecipeBook.lua
+Areas\Crafting\Domain\CraftService.lua
+
+Adapters\WoW\Client.lua
+Areas\Services\UI\Live.lua
+Areas\Services\UI\TradeBar.lua
+Areas\Services\UI\Market.lua
+Areas\Services\UI\Customers.lua
+Areas\Crafting\UI\CraftBlock.lua
+Areas\Crafting\UI\Recipes.lua
+Core\UI\Minimap.lua
+Areas\Crafting\UI\ItemTooltip.lua
+Areas\Crafting\App\Crafting.lua
 Bootstrap.lua
